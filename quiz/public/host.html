@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ml">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quiz Master</title><link rel="stylesheet" href="/style.css">
+<style>
+  main { max-width: 900px; margin: auto; padding: 1em; display: flex; flex-direction: column; gap: 1em; }
+  section, details { background: #17224a; border-radius: 12px; padding: 1em; }
+  .row { display: flex; flex-wrap: wrap; gap: .6em; align-items: center; }
+  .question { font-size: 1.4rem; margin: .5em 0; }
+  .option.answer { border-color: #7ef0ad; }
+  #timer { font-size: 2.4rem; margin-left: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: .35em .3em; border-bottom: 1px solid #2c3a6b; }
+  summary { cursor: pointer; font-weight: 700; }
+  label { display: flex; gap: .6em; align-items: center; justify-content: space-between; padding: .3em 0; }
+  input[type=number] { width: 6em; }
+  textarea { width: 100%; min-height: 12em; margin: .6em 0; }
+</style>
+</head>
+<body>
+<div id="offline" class="offline hidden">ബന്ധം പോയി, വീണ്ടും ശ്രമിക്കുന്നു…</div>
+<form id="login" class="center">
+  <div class="big">ക്വിസ് മാസ്റ്റർ PIN</div>
+  <input id="pin" inputmode="numeric" autocomplete="off">
+  <button>Enter</button>
+  <div id="loginError"></div>
+</form>
+<main id="panel" class="hidden">
+  <section>
+    <div class="row"><b id="number"></b><span id="info"></span><span id="timer" class="timer"></span></div>
+    <div id="question" class="question"></div>
+    <div id="options" class="options"></div>
+    <p id="message" style="margin-top:.6em;color:#ffd257"></p>
+  </section>
+  <section class="row">
+    <label>തുടങ്ങുന്ന ടീം <select id="startTeam"></select></label>
+    <button class="go" data-command="start" data-mode="team">▶ ടീം ചോദ്യം</button>
+    <button class="go" data-command="start" data-mode="open">▶ Open to All</button>
+  </section>
+  <section class="row">
+    <button class="alt" data-command="pause">⏸ Pause</button>
+    <button class="alt" data-command="resume">⏵ Resume</button>
+    <button data-command="pass">Pass ➜</button>
+    <button data-command="openAll">ബാക്കി എല്ലാവർക്കും</button>
+    <button data-command="reveal">Show Answer</button>
+  </section>
+  <section class="row">
+    <button class="alt" data-command="previous">⟵ മുമ്പത്തെ</button>
+    <button data-command="next">അടുത്ത ചോദ്യം ⟶</button>
+    <button class="alt" data-command="undo">↶ Undo പോയിൻറ്</button>
+  </section>
+  <section><table id="teamTable"></table><p id="tvState" style="margin-top:.5em"></p></section>
+  <details id="settings">
+    <summary>സെറ്റിങ്സ്</summary>
+    <label>ടീമുകളുടെ എണ്ണം <input type="number" data-key="teams" min="2" max="7"></label>
+    <label>നേരിട്ട് ശരി <input type="number" data-key="direct"></label>
+    <label>പാസ് കിട്ടി ശരി <input type="number" data-key="pass"></label>
+    <label>തെറ്റിന് കുറയ്ക്കുന്നത് <input type="number" data-key="negative"></label>
+    <label>സമയം (സെക്കൻഡ്) <input type="number" data-key="time"></label>
+    <label>പാസ് സമയം (സെക്കൻഡ്) <input type="number" data-key="passTime"></label>
+    <label>സമയം തീർന്നാൽ തനിയെ പാസ് <input type="checkbox" data-key="autoPass"></label>
+    <label>ഊഴമില്ലാത്ത ടീമും ചോദ്യം കാണണം <input type="checkbox" data-key="othersSee"></label>
+    <label>ടീം ചോദ്യം TV-യിൽ കാണണം <input type="checkbox" data-key="tvSee"></label>
+    <label>തെറ്റിയ ഓപ്ഷൻ വെട്ടി കാണിക്കണം <input type="checkbox" data-key="strikeWrong"></label>
+    <div id="names"></div>
+    <div class="row"><button id="saveSettings">Save</button></div>
+  </details>
+  <details>
+    <summary>ചോദ്യങ്ങൾ ചേർക്കുക</summary>
+    <p>ഓരോ ചോദ്യത്തിനും 5 വരി: ചോദ്യം, പിന്നെ 4 ഓപ്ഷൻ. ശരിയുത്തരത്തിന് മുന്നിൽ *. ചോദ്യങ്ങൾക്കിടയിൽ ഒരു ഒഴിഞ്ഞ വരി.</p>
+    <textarea id="text" placeholder="ഇന്ത്യയുടെ ദേശീയ മൃഗം?&#10;സിംഹം&#10;*കടുവ&#10;ആന&#10;കുതിര"></textarea>
+    <button id="load">Load (പഴയ ചോദ്യങ്ങൾ മാറും)</button>
+  </details>
+  <details>
+    <summary>പുതിയ മത്സരം</summary>
+    <p style="margin:.6em 0">എല്ലാ പോയിൻറും പൂജ്യമാകും.</p>
+    <button id="restart">Restart</button>
+  </details>
+</main>
+<script src="/common.js"></script>
+<script>
+let pin = sessionStorage.getItem('quizPin') || '';
+let filledSettings = false;
+
+async function send(command, extra = {}) {
+  const r = await post('/api/host', { pin, command, ...extra });
+  if (!r.ok) alert(r.error);
+  return r.ok;
+}
+
+async function login(value) {
+  const r = await post('/api/host', { pin: value });
+  if (!r.ok) { $('loginError').textContent = r.error; return; }
+  pin = value;
+  sessionStorage.setItem('quizPin', pin);
+  $('login').classList.add('hidden');
+  $('panel').classList.remove('hidden');
+  connect({ role: 'host', pin }, render, () => { sessionStorage.removeItem('quizPin'); location.reload(); });
+}
+
+function fillSettings(s) {
+  document.querySelectorAll('[data-key]').forEach(input => {
+    const value = s.settings[input.dataset.key];
+    if (input.type === 'checkbox') input.checked = value; else input.value = value;
+  });
+  $('names').replaceChildren(...s.allNames.map((name, i) => {
+    const label = el('label', '', `ടീം ${i + 1} പേര്`);
+    const input = el('input', 'teamName');
+    input.value = name;
+    label.append(input);
+    return label;
+  }));
+}
+
+function render(s) {
+  const running = ['live', 'paused', 'timeup'].includes(s.phase);
+  const phases = { ready: 'തയ്യാർ', live: 'നടക്കുന്നു', paused: 'നിർത്തി', timeup: 'സമയം കഴിഞ്ഞു', revealed: 'ഉത്തരം കാണിച്ചു', done: 'ക്വിസ് കഴിഞ്ഞു' };
+  $('number').textContent = `ചോദ്യം ${s.number} / ${s.total}`;
+  $('info').textContent = `${phases[s.phase]}` + (running ? ` — ${s.mode === 'open' ? 'എല്ലാവർക്കും' : s.names[s.turn]}` : '');
+  $('question').textContent = s.question.q;
+  $('message').textContent = s.message;
+  drawOptions($('options'), s);
+  $('options').children[s.question.answer]?.classList.add('answer', 'correct');
+
+  const select = $('startTeam');
+  select.replaceChildren(...s.names.map((n, i) => new Option(n, i)));
+  select.value = s.startTeam;
+  select.disabled = s.phase !== 'ready';
+
+  const allowed = {
+    start: s.phase === 'ready', pause: s.phase === 'live', resume: s.phase === 'paused',
+    pass: running && s.mode === 'team', openAll: running && s.mode === 'team',
+    reveal: running, next: !running && s.phase !== 'done',
+    previous: !running && (s.number > 1 || s.phase === 'done'), undo: s.canUndo,
+  };
+  document.querySelectorAll('[data-command]').forEach(b => b.disabled = !allowed[b.dataset.command]);
+
+  $('teamTable').replaceChildren(...s.names.map((name, i) => {
+    const row = el('tr');
+    const link = s.online.includes(i) ? '🟢' : s.joined.includes(i) ? '🔴' : '⚪';
+    const tried = i in s.tried ? (s.tried[i] === null ? 'പാസ്' : 'ABCD'[s.tried[i]]) : '';
+    row.append(el('td', '', `${link} ${name}`), el('td', '', tried), el('td', '', s.scores[i]));
+    const actions = el('td', 'row');
+    for (const points of [5, -5]) {
+      const b = el('button', 'alt', points > 0 ? '+5' : '−5');
+      b.onclick = () => send('adjust', { team: i, points });
+      actions.append(b);
+    }
+    if (s.joined.includes(i)) {
+      const b = el('button', 'alt', 'Release');
+      b.onclick = () => confirm(`${name} ടാബ് ഒഴിവാക്കണോ?`) && send('release', { team: i });
+      actions.append(b);
+    }
+    row.append(actions);
+    return row;
+  }));
+  $('tvState').textContent = s.hasTV ? '🟢 TV കണക്റ്റഡ്' : '⚪ TV കണക്റ്റ് ആയിട്ടില്ല';
+  if (!filledSettings) { fillSettings(s); filledSettings = true; }
+}
+
+$('login').onsubmit = e => { e.preventDefault(); login($('pin').value.trim()); };
+document.querySelectorAll('[data-command]').forEach(b => b.onclick = () =>
+  send(b.dataset.command, b.dataset.command === 'start'
+    ? { mode: b.dataset.mode, team: Number($('startTeam').value) } : {}));
+// Keep the chosen starting team while other updates arrive.
+$('startTeam').onchange = () => send('startTeam', { team: Number($('startTeam').value) });
+$('saveSettings').onclick = async () => {
+  const settings = {};
+  document.querySelectorAll('[data-key]').forEach(i =>
+    settings[i.dataset.key] = i.type === 'checkbox' ? i.checked : Number(i.value));
+  const names = [...document.querySelectorAll('.teamName')].map(i => i.value);
+  if (await send('settings', { settings, names })) { filledSettings = false; $('settings').open = false; }
+};
+$('load').onclick = async () => { if (await send('load', { text: $('text').value })) alert('ചോദ്യങ്ങൾ ചേർത്തു'); };
+$('restart').onclick = () => confirm('പോയിൻറ് എല്ലാം പൂജ്യമാക്കണോ?') && send('restart').then(() => filledSettings = false);
+if (pin) login(pin);
+</script>
+</body>
+</html>

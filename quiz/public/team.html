@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ml">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quiz - Team</title><link rel="stylesheet" href="/style.css">
+<style>
+  header { display: flex; justify-content: space-between; align-items: center; padding: .8em 1.2em; background: #17224a; font-size: 1.3rem; }
+  main { padding: 1.2em; max-width: 1100px; margin: auto; display: flex; flex-direction: column; gap: 1.2em; }
+  .question { font-size: clamp(1.4rem, 3.5vw, 2.4rem); text-align: center; }
+  .option { font-size: clamp(1.1rem, 3vw, 2rem); min-height: 4.2em; }
+  .status { text-align: center; font-size: clamp(1.2rem, 3vw, 2rem); color: #ffd257; }
+  #timer { font-size: 2rem; }
+  @media (max-width: 600px) { .options { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div id="offline" class="offline hidden">ബന്ധം പോയി, വീണ്ടും ശ്രമിക്കുന്നു…</div>
+<div id="join" class="center">
+  <div class="big">നിങ്ങളുടെ ടീം തിരഞ്ഞെടുക്കുക</div>
+  <div id="teams" class="center" style="min-height:0"></div>
+  <div id="error"></div>
+</div>
+<div id="play" class="hidden">
+  <header><b id="name"></b><span id="timer" class="timer"></span><span id="score"></span></header>
+  <main>
+    <div id="status" class="status"></div>
+    <div id="question" class="question"></div>
+    <div id="options" class="options"></div>
+  </main>
+</div>
+<script src="/common.js"></script>
+<script>
+let token = localStorage.getItem('quizToken');
+
+async function showJoin() {
+  token = null;
+  localStorage.removeItem('quizToken');
+  $('play').classList.add('hidden');
+  $('join').classList.remove('hidden');
+  const info = await (await fetch('/api/teams')).json();
+  $('teams').replaceChildren(...info.names.map((name, team) => {
+    const b = el('button', 'big', name + (info.joined.includes(team) ? ' ✓' : ''));
+    b.onclick = async () => {
+      const r = await post('/api/join', { team });
+      if (!r.ok) { $('error').textContent = r.error; return; }
+      localStorage.setItem('quizToken', token = r.token);
+      $('error').textContent = '';
+      start();
+    };
+    return b;
+  }));
+}
+
+async function pick(choice) {
+  document.querySelectorAll('button.option').forEach(b => b.disabled = true);
+  const r = await post('/api/answer', { token, choice, round: state.round });
+  if (!r.ok) render(state);
+}
+
+function statusText(s) {
+  const turn = s.names[s.turn];
+  if (s.phase === 'done') return 'ക്വിസ് കഴിഞ്ഞു. നന്ദി!';
+  if (s.phase === 'ready') return `ചോദ്യം ${s.number} — കാത്തിരിക്കുക`;
+  if (s.phase === 'revealed') return s.message || 'ശരിയുത്തരം';
+  if (s.phase === 'paused') return 'നിർത്തിവെച്ചിരിക്കുന്നു';
+  if (s.canAnswer) return s.mode === 'open' ? 'എല്ലാവർക്കും! വേഗം ഉത്തരം തൊടൂ' : 'നിങ്ങളുടെ അവസരം!';
+  if (s.myChoice !== null || (s.mode === 'open' && s.phase === 'live')) return 'നിങ്ങളുടെ അവസരം കഴിഞ്ഞു';
+  return `${turn}-ന്റെ അവസരം`;
+}
+
+function render(s) {
+  $('join').classList.add('hidden');
+  $('play').classList.remove('hidden');
+  $('name').textContent = s.names[s.team];
+  $('score').textContent = `${s.scores[s.team]} പോയിൻറ്`;
+  $('status').textContent = statusText(s);
+  $('question').textContent = s.question ? s.question.q : '';
+  drawOptions($('options'), s, pick);
+}
+
+function start() { connect({ role: 'team', token }, render, showJoin); }
+if (token) start(); else showJoin();
+</script>
+</body>
+</html>

@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ml">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quiz - TV</title><link rel="stylesheet" href="/style.css">
+<style>
+  body { height: 100vh; overflow: hidden; display: flex; flex-direction: column; padding: 2vh 3vw; gap: 2vh; font-size: 2.2vw; }
+  header { display: flex; justify-content: space-between; align-items: center; min-height: 6vw; }
+  #timer { font-size: 5vw; }
+  main { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 4vh; }
+  .question { font-size: 3.6vw; text-align: center; }
+  .option { font-size: 2.6vw; }
+  .status { text-align: center; font-size: 3vw; color: #ffd257; }
+  footer { display: flex; gap: 1vw; }
+  .card { flex: 1; background: #17224a; border: 3px solid transparent; border-radius: 1vw; padding: 1vh .5vw; text-align: center; }
+  .card b { display: block; font-size: 3.2vw; }
+  .card.turn { border-color: #ffd257; background: #3a3510; }
+  .card.winner { border-color: #7ef0ad; background: #1c8c4e; }
+</style>
+</head>
+<body>
+<div id="offline" class="offline hidden">ബന്ധം പോയി, വീണ്ടും ശ്രമിക്കുന്നു…</div>
+<header><span id="number"></span><span id="turn"></span><span id="timer" class="timer"></span></header>
+<main>
+  <div id="status" class="status"></div>
+  <div id="question" class="question"></div>
+  <div id="options" class="options"></div>
+</main>
+<footer id="scores"></footer>
+<script src="/common.js"></script>
+<script>
+function render(s) {
+  const running = ['live', 'paused', 'timeup'].includes(s.phase);
+  $('number').textContent = `ചോദ്യം ${s.number} / ${s.total}`;
+  $('turn').textContent = !running ? '' : s.mode === 'open' ? 'എല്ലാ ടീമിനും' : `${s.names[s.turn]}-ന്റെ അവസരം`;
+  $('status').textContent =
+    s.phase === 'ready' ? 'തയ്യാറാകൂ…' :
+    s.phase === 'done' ? '🏆 ' + s.names.filter((_, i) => s.scores[i] === Math.max(...s.scores)).join(', ') :
+    s.phase === 'paused' ? 'നിർത്തിവെച്ചിരിക്കുന്നു' : s.message;
+  $('question').textContent = s.question ? s.question.q : '';
+  drawOptions($('options'), s);
+  $('scores').replaceChildren(...s.names.map((name, i) => {
+    const card = el('div', 'card');
+    if (running && s.mode === 'team' && s.turn === i) card.classList.add('turn');
+    if (s.phase === 'revealed' && s.winner === i) card.classList.add('winner');
+    card.append(el('span', '', name), el('b', '', s.scores[i]));
+    return card;
+  }));
+}
+connect({ role: 'tv' }, render);
+</script>
+</body>
+</html>

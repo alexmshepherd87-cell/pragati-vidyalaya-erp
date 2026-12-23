@@ -1,0 +1,388 @@
+// Quiz server: no dependencies. Run: node server.js
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const crypto = require('crypto');
+
+const PORT = Number(process.env.PORT) || 3000;
+const PIN = process.env.PIN || String(crypto.randomInt(1000, 10000));
+const DATA = process.env.DATA_DIR || path.join(__dirname, 'data');
+const STATE_FILE = path.join(DATA, 'state.json');
+const PUBLIC = path.join(__dirname, 'public');
+
+const DEFAULTS = {
+  teams: 5, direct: 10, pass: 5, negative: 0, time: 30, passTime: 15,
+  autoPass: true, othersSee: false, tvSee: true, strikeWrong: false,
+};
+
+function fresh(questions, settings, names) {
+  return {
+    settings: { ...DEFAULTS, ...settings },
+    names: names || [1, 2, 3, 4, 5, 6, 7].map(n => 'Team ' + n),
+    scores: [0, 0, 0, 0, 0, 0, 0],
+    questions,
+    qIndex: 0,
+    phase: 'ready',        // ready | live | paused | timeup | revealed | done
+    mode: 'team',          // team | open
+    startTeam: 0,          // whose direct question this is
+    turn: 0,
+    tried: {},             // team -> choice (null = timed out / passed)
+    round: 1,              // changes on every turn, rejects stale taps
+    deadline: 0, remaining: 0,
+    winner: null,
+    message: '',
+    tokens: {},            // team -> tablet token
+    undo: [],
+  };
+}
+
+const sample = () => JSON.parse(fs.readFileSync(path.join(__dirname, 'questions.json'), 'utf8'));
+let S;
+try { S = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); } catch { S = fresh(sample()); }
+
+function save() {
+  fs.mkdirSync(DATA, { recursive: true });
+  fs.writeFileSync(STATE_FILE, JSON.stringify(S));
+}
+
+const question = () => S.questions[S.qIndex];
+const count = () => S.settings.teams;
+
+// ---- game rules ----
+function startClock(seconds) {
+  S.phase = 'live';
+  S.deadline = Date.now() + seconds * 1000;
+}
+
+function reveal(message) {
+  S.phase = 'revealed';
+  S.message = message;
+}
+
+function score(team, points) {
+  if (!points) return;
+  S.undo.push({ team, points });
+  S.scores[team] += points;
+}
+
+// Give the question to the next team that has not had a chance.
+function passOn() {
+  for (let i = 1; i <= count(); i++) {
+    const t = (S.turn + i) % count();
+    if (!(t in S.tried)) {
+      S.turn = t;
+      S.round++;
+      startClock(S.settings.passTime);
+      return;
+    }
+  }
+  reveal('ആർക്കും കിട്ടിയില്ല');
+}
+
+function answer(team, choice) {
+  if (S.phase !== 'live' || Date.now() > S.deadline) return false;
+  if (S.mode === 'team' && team !== S.turn) return false;
+  if (team in S.tried) return false;
+  const direct = Object.keys(S.tried).length === 0;
+  S.tried[team] = choice;
+  if (choice === question().answer) {
+    S.winner = team;
+    const points = direct ? S.settings.direct : S.settings.pass;
+    score(team, points);
+    reveal(`${S.names[team]} ശരി! +${points}`);
+    return true;
+  }
+  score(team, -S.settings.negative);
+  S.message = `${S.names[team]} തെറ്റി`;
+  if (S.mode === 'team') passOn();
+  else if (Object.keys(S.tried).length >= count()) reveal('ആർക്കും കിട്ടിയില്ല');
+  return true;
+}
+
+function timeUp() {
+  if (S.mode === 'open') return reveal('സമയം കഴിഞ്ഞു');
+  S.message = `${S.names[S.turn]}: സമയം കഴിഞ്ഞു`;
+  S.tried[S.turn] = null;
+  if (S.settings.autoPass) passOn();
+  else S.phase = 'timeup';
+}
+
+function prepare(index) {
+  S.qIndex = index;
+  S.phase = 'ready';
+  S.tried = {};
+  S.winner = null;
+  S.message = '';
+  S.turn = S.startTeam;
+  S.round++;
+}
+
+// ---- question import ----
+// Blocks separated by blank lines: question line, then 4 options; * marks the correct one.
+function parseQuestions(text) {
+  const blocks = String(text).replace(/\r/g, '').split(/\n\s*\n/).map(b => b.trim()).filter(Boolean);
+  if (!blocks.length) throw new Error('ചോദ്യങ്ങൾ ഒന്നും ഇല്ല');
+  return blocks.map((block, n) => {
+    const lines = block.split('\n').map(l => l.trim()).filter(Boolean);
+    const fail = why => { throw new Error(`ചോദ്യം ${n + 1}: ${why}`); };
+    if (lines.length !== 5) fail('ഒരു ചോദ്യവും 4 ഓപ്ഷനും വേണം');
+    let correct = -1;
+    const options = lines.slice(1).map((line, i) => {
+      if (line.startsWith('*')) {
+        if (correct >= 0) fail('ഒന്നിൽ കൂടുതൽ * ഉണ്ട്');
+        correct = i;
+      }
+      return line.replace(/^\*\s*/, '').replace(/^[A-Da-d][).]\s*/, '');
+    });
+    if (correct < 0) fail('ശരിയുത്തരത്തിന് മുന്നിൽ * ഇടുക');
+    return { q: lines[0], options, answer: correct };
+  });
+}
+
+// ---- host commands ----
+const inTeams = t => Number.isInteger(t) && t >= 0 && t < count();
+const commands = {
+  startTeam({ team }) {
+    if (S.phase !== 'ready' || !inTeams(team)) return;
+    S.startTeam = S.turn = team;
+  },
+  start({ mode, team }) {
+    if (S.phase !== 'ready') return;
+    S.mode = mode === 'open' ? 'open' : 'team';
+    if (inTeams(team)) S.startTeam = team;
+    S.turn = S.startTeam;
+    S.round++;
+    startClock(S.settings.time);
+  },
+  pause() {
+    if (S.phase !== 'live') return;
+    S.remaining = Math.max(0, S.deadline - Date.now());
+    S.phase = 'paused';
+  },
+  resume() {
+    if (S.phase !== 'paused') return;
+    S.deadline = Date.now() + S.remaining;
+    S.phase = 'live';
+  },
+  pass() {
+    if (S.mode !== 'team' || !['live', 'paused', 'timeup'].includes(S.phase)) return;
+    if (!(S.turn in S.tried)) S.tried[S.turn] = null;
+    passOn();
+  },
+  openAll() {
+    if (!['live', 'paused', 'timeup'].includes(S.phase)) return;
+    if (S.mode === 'team') S.tried[S.turn] ??= null;
+    if (Object.keys(S.tried).length >= count()) return reveal('ആർക്കും കിട്ടിയില്ല');
+    S.mode = 'open';
+    S.round++;
+    startClock(S.settings.passTime);
+  },
+  reveal() {
+    if (['ready', 'live', 'paused', 'timeup'].includes(S.phase)) reveal('');
+  },
+  next() {
+    if (S.phase === 'done') return;
+    if (S.phase !== 'ready') S.startTeam = (S.startTeam + 1) % count();
+    if (S.qIndex + 1 >= S.questions.length) { S.phase = 'done'; S.message = ''; return; }
+    prepare(S.qIndex + 1);
+  },
+  previous() {
+    if (S.phase === 'done') prepare(S.questions.length - 1);
+    else if (S.qIndex > 0) prepare(S.qIndex - 1);
+  },
+  undo() {
+    const last = S.undo.pop();
+    if (last) S.scores[last.team] -= last.points;
+  },
+  adjust({ team, points }) {
+    if (inTeams(team) && Number.isFinite(points)) score(team, points);
+  },
+  settings({ settings, names }) {
+    const limits = { teams: [2, 7], direct: [0, 1000], pass: [0, 1000], negative: [0, 1000], time: [5, 600], passTime: [5, 600] };
+    for (const [key, value] of Object.entries(settings || {})) {
+      if (key in limits) {
+        const [min, max] = limits[key];
+        if (Number.isFinite(value)) S.settings[key] = Math.min(max, Math.max(min, Math.round(value)));
+      } else if (key in DEFAULTS) S.settings[key] = Boolean(value);
+    }
+    if (Array.isArray(names)) names.slice(0, 7).forEach((n, i) => { if (String(n).trim()) S.names[i] = String(n).trim().slice(0, 30); });
+    if (S.startTeam >= count()) S.startTeam = 0;
+    if (S.turn >= count()) prepare(S.qIndex);
+  },
+  load({ text }) {
+    const questions = parseQuestions(text);
+    S.questions = questions;
+    S.startTeam = 0;
+    prepare(0);
+  },
+  restart() {
+    const tokens = S.tokens;
+    S = fresh(S.questions, S.settings, S.names);
+    S.tokens = tokens;
+    S.round = Date.now();
+  },
+  release({ team }) { delete S.tokens[team]; },
+};
+const LOCKED_WHILE_RUNNING = ['settings', 'load', 'restart', 'previous', 'next'];
+
+// ---- what each screen is allowed to see ----
+function view(client) {
+  const running = ['live', 'paused', 'timeup'].includes(S.phase);
+  const revealed = S.phase === 'revealed';
+  const base = {
+    role: client.role, now: Date.now(), phase: S.phase, mode: S.mode, turn: S.turn, round: S.round,
+    deadline: S.deadline, remaining: S.remaining, message: S.message, winner: S.winner,
+    teams: count(), names: S.names.slice(0, count()), scores: S.scores.slice(0, count()),
+    number: S.qIndex + 1, total: S.questions.length,
+  };
+  const q = question();
+  const show = { q: q.q, options: q.options };
+  if (client.role === 'host') {
+    return {
+      ...base, question: { ...show, answer: q.answer }, tried: S.tried, startTeam: S.startTeam,
+      settings: S.settings, allNames: S.names, joined: Object.keys(S.tokens).map(Number),
+      online: [...clients].filter(c => c.role === 'team').map(c => c.team),
+      hasTV: [...clients].some(c => c.role === 'tv'), canUndo: S.undo.length > 0,
+    };
+  }
+  const struck = S.settings.strikeWrong && running
+    ? Object.values(S.tried).filter(c => c !== null) : [];
+  let visible;
+  if (client.role === 'tv') {
+    visible = revealed || (running && (S.mode === 'open' || S.settings.tvSee));
+  } else {
+    const mine = running && (S.mode === 'open' || S.turn === client.team);
+    visible = revealed || mine || (running && S.settings.othersSee);
+    base.team = client.team;
+    base.myChoice = S.tried[client.team] ?? null;
+    base.canAnswer = S.phase === 'live' && mine && !(client.team in S.tried);
+  }
+  return {
+    ...base, struck,
+    question: visible ? { ...show, answer: revealed ? q.answer : null } : null,
+  };
+}
+
+// ---- transport: server-sent events + POST ----
+const clients = new Set();
+const send = c => c.res.write(`data: ${JSON.stringify(view(c))}\n\n`);
+const broadcast = () => clients.forEach(send);
+// A released or removed tablet must stop receiving updates.
+function dropReleased() {
+  for (const c of clients) {
+    if (c.role === 'team' && teamOf(c.token) !== c.team) {
+      clients.delete(c);
+      c.res.end('event: kicked\ndata: {}\n\n');
+    }
+  }
+}
+function changed() { dropReleased(); save(); broadcast(); }
+
+setInterval(() => {
+  if (S.phase === 'live' && Date.now() >= S.deadline) { timeUp(); changed(); }
+}, 100);
+setInterval(() => clients.forEach(c => c.res.write(': ping\n\n')), 15000);
+
+const teamOf = token => {
+  const hit = Object.entries(S.tokens).find(([, t]) => t === token);
+  return hit && Number(hit[0]) < count() ? Number(hit[0]) : null;
+};
+
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+function reply(res, status, body) {
+  res.writeHead(status, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify(body));
+}
+
+function api(route, body, res) {
+  if (route === '/api/join') {
+    const team = body.team;
+    if (!inTeams(team)) return reply(res, 400, { error: 'ടീം ഇല്ല' });
+    if (S.tokens[team]) return reply(res, 409, { error: 'ഈ ടീം വേറെ ടാബിൽ ചേർന്നിട്ടുണ്ട്. ക്വിസ് മാസ്റ്ററോട് Release ചെയ്യാൻ പറയുക.' });
+    S.tokens[team] = crypto.randomBytes(12).toString('hex');
+    reply(res, 200, { token: S.tokens[team] });
+    return changed();
+  }
+  if (route === '/api/answer') {
+    const team = teamOf(body.token);
+    if (team === null) return reply(res, 403, { error: 'വീണ്ടും ചേരുക' });
+    if (body.round !== S.round || ![0, 1, 2, 3].includes(body.choice) || !answer(team, body.choice)) {
+      return reply(res, 409, { error: 'ഇപ്പോൾ ഉത്തരം സ്വീകരിക്കില്ല' });
+    }
+    reply(res, 200, { ok: true });
+    return changed();
+  }
+  if (route === '/api/host') {
+    if (body.pin !== PIN) return reply(res, 403, { error: 'PIN തെറ്റാണ്' });
+    if (!Object.hasOwn(commands, body.command || '')) {
+      return body.command ? reply(res, 400, { error: 'Unknown command' }) : reply(res, 200, { ok: true });
+    }
+    if (LOCKED_WHILE_RUNNING.includes(body.command) && ['live', 'paused', 'timeup'].includes(S.phase)) {
+      return reply(res, 409, { error: 'ചോദ്യം നടക്കുമ്പോൾ പറ്റില്ല. ആദ്യം Show Answer അമർത്തുക.' });
+    }
+    try { commands[body.command](body); } catch (e) { return reply(res, 400, { error: e.message }); }
+    reply(res, 200, { ok: true });
+    return changed();
+  }
+  reply(res, 404, { error: 'Not found' });
+}
+
+const server = http.createServer((req, res) => {
+  const url = new URL(req.url, 'http://local');
+  if (req.method === 'POST') {
+    let raw = '';
+    req.setEncoding('utf8');
+    req.on('data', d => { raw += d; if (raw.length > 500000) req.destroy(); });
+    req.on('end', () => {
+      let body;
+      try { body = JSON.parse(raw); } catch { body = null; }
+      if (!body || typeof body !== 'object') return reply(res, 400, { error: 'Bad request' });
+      api(url.pathname, body, res);
+    });
+    return;
+  }
+  if (url.pathname === '/events') {
+    const role = url.searchParams.get('role');
+    let client;
+    if (role === 'tv') client = { role, res };
+    else if (role === 'host' && url.searchParams.get('pin') === PIN) client = { role, res };
+    else if (role === 'team' && teamOf(url.searchParams.get('token')) !== null) {
+      client = { role, res, team: teamOf(url.searchParams.get('token')), token: url.searchParams.get('token') };
+    } else {
+      // Only this message makes a screen forget its seat or PIN.
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      return res.end('event: kicked\ndata: {}\n\n');
+    }
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
+    clients.add(client);
+    req.on('close', () => { clients.delete(client); broadcast(); });
+    return broadcast();
+  }
+  if (url.pathname === '/api/teams') {
+    return reply(res, 200, { names: S.names.slice(0, count()), joined: Object.keys(S.tokens).map(Number) });
+  }
+  const pages = { '/': 'index.html', '/host': 'host.html', '/team': 'team.html', '/tv': 'tv.html' };
+  const file = path.join(PUBLIC, path.basename(pages[url.pathname] || url.pathname));
+  fs.readFile(file, (err, data) => {
+    if (err) return reply(res, 404, { error: 'Not found' });
+    res.writeHead(200, { 'Content-Type': `${TYPES[path.extname(file)] || 'application/octet-stream'}; charset=utf-8` });
+    res.end(data);
+  });
+});
+
+server.on('error', e => {
+  console.error(e.code === 'EADDRINUSE' ? `\n  Port ${PORT} is busy. Is the quiz server already running?\n` : e.message);
+  process.exit(1);
+});
+server.listen(PORT, () => {
+  const ips = Object.values(os.networkInterfaces()).flat()
+    .filter(n => n.family === 'IPv4' && !n.internal).map(n => n.address);
+  console.log('\n  Quiz server started\n');
+  for (const ip of ips.length ? ips : ['localhost']) {
+    console.log(`  Tablets : http://${ip}:${PORT}/team`);
+    console.log(`  TV      : http://${ip}:${PORT}/tv`);
+    console.log(`  Master  : http://${ip}:${PORT}/host\n`);
+  }
+  console.log(`  Quiz master PIN: ${PIN}\n`);
+});

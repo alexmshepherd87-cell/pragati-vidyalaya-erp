@@ -1,0 +1,7 @@
+[
+  {"q": "കേരളത്തിന്റെ തലസ്ഥാനം ഏത്?", "options": ["കൊച്ചി", "തിരുവനന്തപുരം", "കോഴിക്കോട്", "തൃശ്ശൂർ"], "answer": 1},
+  {"q": "Which planet is known as the Red Planet?", "options": ["Venus", "Jupiter", "Mars", "Saturn"], "answer": 2},
+  {"q": "ഇന്ത്യയുടെ ദേശീയ പക്ഷി ഏത്?", "options": ["മയിൽ", "തത്ത", "കുയിൽ", "പരുന്ത്"], "answer": 0},
+  {"q": "What is 12 × 12?", "options": ["124", "132", "142", "144"], "answer": 3},
+  {"q": "Which gas do plants take in from the air?", "options": ["Oxygen", "Carbon dioxide", "Nitrogen", "Hydrogen"], "answer": 1}
+]
