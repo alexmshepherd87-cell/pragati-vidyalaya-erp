@@ -12,7 +12,7 @@ const STATE_FILE = path.join(DATA, 'state.json');
 const PUBLIC = path.join(__dirname, 'public');
 
 const DEFAULTS = {
-  teams: 5, direct: 10, pass: 5, negative: 0, time: 30, passTime: 15,
+  teams: Number(process.env.TEAMS) || 5, direct: 10, pass: 5, negative: 0, time: 30, passTime: 15,
   autoPass: true, othersSee: false, tvSee: true, strikeWrong: false,
 };
 
@@ -77,7 +77,7 @@ function passOn() {
       return;
     }
   }
-  reveal('ആർക്കും കിട്ടിയില്ല');
+  reveal('Nobody got it');
 }
 
 function answer(team, choice) {
@@ -90,19 +90,19 @@ function answer(team, choice) {
     S.winner = team;
     const points = direct ? S.settings.direct : S.settings.pass;
     score(team, points);
-    reveal(`${S.names[team]} ശരി! +${points}`);
+    reveal(`${S.names[team]} is correct! +${points}`);
     return true;
   }
   score(team, -S.settings.negative);
-  S.message = `${S.names[team]} തെറ്റി`;
+  S.message = `${S.names[team]} is wrong`;
   if (S.mode === 'team') passOn();
-  else if (Object.keys(S.tried).length >= count()) reveal('ആർക്കും കിട്ടിയില്ല');
+  else if (Object.keys(S.tried).length >= count()) reveal('Nobody got it');
   return true;
 }
 
 function timeUp() {
-  if (S.mode === 'open') return reveal('സമയം കഴിഞ്ഞു');
-  S.message = `${S.names[S.turn]}: സമയം കഴിഞ്ഞു`;
+  if (S.mode === 'open') return reveal('Time is up');
+  S.message = `${S.names[S.turn]}: time is up`;
   S.tried[S.turn] = null;
   if (S.settings.autoPass) passOn();
   else S.phase = 'timeup';
@@ -122,20 +122,20 @@ function prepare(index) {
 // Blocks separated by blank lines: question line, then 4 options; * marks the correct one.
 function parseQuestions(text) {
   const blocks = String(text).replace(/\r/g, '').split(/\n\s*\n/).map(b => b.trim()).filter(Boolean);
-  if (!blocks.length) throw new Error('ചോദ്യങ്ങൾ ഒന്നും ഇല്ല');
+  if (!blocks.length) throw new Error('No questions found');
   return blocks.map((block, n) => {
     const lines = block.split('\n').map(l => l.trim()).filter(Boolean);
-    const fail = why => { throw new Error(`ചോദ്യം ${n + 1}: ${why}`); };
-    if (lines.length !== 5) fail('ഒരു ചോദ്യവും 4 ഓപ്ഷനും വേണം');
+    const fail = why => { throw new Error(`Question ${n + 1}: ${why}`); };
+    if (lines.length !== 5) fail('needs a question line and 4 options');
     let correct = -1;
     const options = lines.slice(1).map((line, i) => {
       if (line.startsWith('*')) {
-        if (correct >= 0) fail('ഒന്നിൽ കൂടുതൽ * ഉണ്ട്');
+        if (correct >= 0) fail('has more than one *');
         correct = i;
       }
       return line.replace(/^\*\s*/, '').replace(/^[A-Da-d][).]\s*/, '');
     });
-    if (correct < 0) fail('ശരിയുത്തരത്തിന് മുന്നിൽ * ഇടുക');
+    if (correct < 0) fail('put * before the correct answer');
     return { q: lines[0], options, answer: correct };
   });
 }
@@ -173,7 +173,7 @@ const commands = {
   openAll() {
     if (!['live', 'paused', 'timeup'].includes(S.phase)) return;
     if (S.mode === 'team') S.tried[S.turn] ??= null;
-    if (Object.keys(S.tried).length >= count()) return reveal('ആർക്കും കിട്ടിയില്ല');
+    if (Object.keys(S.tried).length >= count()) return reveal('Nobody got it');
     S.mode = 'open';
     S.round++;
     startClock(S.settings.passTime);
@@ -298,28 +298,28 @@ function reply(res, status, body) {
 function api(route, body, res) {
   if (route === '/api/join') {
     const team = body.team;
-    if (!inTeams(team)) return reply(res, 400, { error: 'ടീം ഇല്ല' });
-    if (S.tokens[team]) return reply(res, 409, { error: 'ഈ ടീം വേറെ ടാബിൽ ചേർന്നിട്ടുണ്ട്. ക്വിസ് മാസ്റ്ററോട് Release ചെയ്യാൻ പറയുക.' });
+    if (!inTeams(team)) return reply(res, 400, { error: 'No such team' });
+    if (S.tokens[team]) return reply(res, 409, { error: 'This team is already on another tablet. Ask the quiz master to press Release.' });
     S.tokens[team] = crypto.randomBytes(12).toString('hex');
     reply(res, 200, { token: S.tokens[team] });
     return changed();
   }
   if (route === '/api/answer') {
     const team = teamOf(body.token);
-    if (team === null) return reply(res, 403, { error: 'വീണ്ടും ചേരുക' });
+    if (team === null) return reply(res, 403, { error: 'Please join again' });
     if (body.round !== S.round || ![0, 1, 2, 3].includes(body.choice) || !answer(team, body.choice)) {
-      return reply(res, 409, { error: 'ഇപ്പോൾ ഉത്തരം സ്വീകരിക്കില്ല' });
+      return reply(res, 409, { error: 'Answers are not accepted now' });
     }
     reply(res, 200, { ok: true });
     return changed();
   }
   if (route === '/api/host') {
-    if (body.pin !== PIN) return reply(res, 403, { error: 'PIN തെറ്റാണ്' });
+    if (body.pin !== PIN) return reply(res, 403, { error: 'Wrong PIN' });
     if (!Object.hasOwn(commands, body.command || '')) {
       return body.command ? reply(res, 400, { error: 'Unknown command' }) : reply(res, 200, { ok: true });
     }
     if (LOCKED_WHILE_RUNNING.includes(body.command) && ['live', 'paused', 'timeup'].includes(S.phase)) {
-      return reply(res, 409, { error: 'ചോദ്യം നടക്കുമ്പോൾ പറ്റില്ല. ആദ്യം Show Answer അമർത്തുക.' });
+      return reply(res, 409, { error: 'Not while a question is running. Press Show Answer first.' });
     }
     try { commands[body.command](body); } catch (e) { return reply(res, 400, { error: e.message }); }
     reply(res, 200, { ok: true });

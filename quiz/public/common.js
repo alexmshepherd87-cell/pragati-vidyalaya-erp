@@ -12,7 +12,7 @@ async function post(url, body) {
     const res = await fetch(url, { method: 'POST', body: JSON.stringify(body) });
     return { ok: res.ok, status: res.status, ...(await res.json()) };
   } catch {
-    return { ok: false, error: 'സെർവറുമായി ബന്ധമില്ല' };
+    return { ok: false, error: 'Cannot reach the server' };
   }
 }
 

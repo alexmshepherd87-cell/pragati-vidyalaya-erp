@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ml">
+<html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Quiz - TV</title><link rel="stylesheet" href="/style.css">
@@ -19,7 +19,7 @@
 </style>
 </head>
 <body>
-<div id="offline" class="offline hidden">ബന്ധം പോയി, വീണ്ടും ശ്രമിക്കുന്നു…</div>
+<div id="offline" class="offline hidden">Connection lost, retrying…</div>
 <header><span id="number"></span><span id="turn"></span><span id="timer" class="timer"></span></header>
 <main>
   <div id="status" class="status"></div>
@@ -31,12 +31,12 @@
 <script>
 function render(s) {
   const running = ['live', 'paused', 'timeup'].includes(s.phase);
-  $('number').textContent = `ചോദ്യം ${s.number} / ${s.total}`;
-  $('turn').textContent = !running ? '' : s.mode === 'open' ? 'എല്ലാ ടീമിനും' : `${s.names[s.turn]}-ന്റെ അവസരം`;
+  $('number').textContent = `Question ${s.number} / ${s.total}`;
+  $('turn').textContent = !running ? '' : s.mode === 'open' ? 'Open to all teams' : `${s.names[s.turn]}'s turn`;
   $('status').textContent =
-    s.phase === 'ready' ? 'തയ്യാറാകൂ…' :
+    s.phase === 'ready' ? 'Get ready…' :
     s.phase === 'done' ? '🏆 ' + s.names.filter((_, i) => s.scores[i] === Math.max(...s.scores)).join(', ') :
-    s.phase === 'paused' ? 'നിർത്തിവെച്ചിരിക്കുന്നു' : s.message;
+    s.phase === 'paused' ? 'Paused' : s.message;
   $('question').textContent = s.question ? s.question.q : '';
   drawOptions($('options'), s);
   $('scores').replaceChildren(...s.names.map((name, i) => {

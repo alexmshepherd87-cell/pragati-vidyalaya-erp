@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ml">
+<html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Quiz - Team</title><link rel="stylesheet" href="/style.css">
@@ -14,9 +14,9 @@
 </style>
 </head>
 <body>
-<div id="offline" class="offline hidden">ബന്ധം പോയി, വീണ്ടും ശ്രമിക്കുന്നു…</div>
+<div id="offline" class="offline hidden">Connection lost, retrying…</div>
 <div id="join" class="center">
-  <div class="big">നിങ്ങളുടെ ടീം തിരഞ്ഞെടുക്കുക</div>
+  <div class="big">Choose your team</div>
   <div id="teams" class="center" style="min-height:0"></div>
   <div id="error"></div>
 </div>
@@ -59,20 +59,20 @@ async function pick(choice) {
 
 function statusText(s) {
   const turn = s.names[s.turn];
-  if (s.phase === 'done') return 'ക്വിസ് കഴിഞ്ഞു. നന്ദി!';
-  if (s.phase === 'ready') return `ചോദ്യം ${s.number} — കാത്തിരിക്കുക`;
-  if (s.phase === 'revealed') return s.message || 'ശരിയുത്തരം';
-  if (s.phase === 'paused') return 'നിർത്തിവെച്ചിരിക്കുന്നു';
-  if (s.canAnswer) return s.mode === 'open' ? 'എല്ലാവർക്കും! വേഗം ഉത്തരം തൊടൂ' : 'നിങ്ങളുടെ അവസരം!';
-  if (s.myChoice !== null || (s.mode === 'open' && s.phase === 'live')) return 'നിങ്ങളുടെ അവസരം കഴിഞ്ഞു';
-  return `${turn}-ന്റെ അവസരം`;
+  if (s.phase === 'done') return 'The quiz is over. Thank you!';
+  if (s.phase === 'ready') return `Question ${s.number} — please wait`;
+  if (s.phase === 'revealed') return s.message || 'Correct answer';
+  if (s.phase === 'paused') return 'Paused';
+  if (s.canAnswer) return s.mode === 'open' ? 'Open to all! Answer fast' : 'Your turn!';
+  if (s.myChoice !== null || (s.mode === 'open' && s.phase === 'live')) return 'Your chance is over';
+  return `${turn}'s turn`;
 }
 
 function render(s) {
   $('join').classList.add('hidden');
   $('play').classList.remove('hidden');
   $('name').textContent = s.names[s.team];
-  $('score').textContent = `${s.scores[s.team]} പോയിൻറ്`;
+  $('score').textContent = `${s.scores[s.team]} points`;
   $('status').textContent = statusText(s);
   $('question').textContent = s.question ? s.question.q : '';
   drawOptions($('options'), s, pick);

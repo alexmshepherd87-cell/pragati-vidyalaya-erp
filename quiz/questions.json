@@ -1,7 +1,7 @@
 [
-  {"q": "കേരളത്തിന്റെ തലസ്ഥാനം ഏത്?", "options": ["കൊച്ചി", "തിരുവനന്തപുരം", "കോഴിക്കോട്", "തൃശ്ശൂർ"], "answer": 1},
-  {"q": "Which planet is known as the Red Planet?", "options": ["Venus", "Jupiter", "Mars", "Saturn"], "answer": 2},
-  {"q": "ഇന്ത്യയുടെ ദേശീയ പക്ഷി ഏത്?", "options": ["മയിൽ", "തത്ത", "കുയിൽ", "പരുന്ത്"], "answer": 0},
-  {"q": "What is 12 × 12?", "options": ["124", "132", "142", "144"], "answer": 3},
-  {"q": "Which gas do plants take in from the air?", "options": ["Oxygen", "Carbon dioxide", "Nitrogen", "Hydrogen"], "answer": 1}
+  {"q": "What is the capital of India?", "options": ["Mumbai", "New Delhi", "Kolkata", "Chennai"], "answer": 1},
+  {"q": "How many days are there in a week?", "options": ["5", "6", "7", "8"], "answer": 2},
+  {"q": "What colour is the sky on a clear day?", "options": ["Blue", "Green", "Red", "Yellow"], "answer": 0},
+  {"q": "What is 5 + 7?", "options": ["10", "11", "13", "12"], "answer": 3},
+  {"q": "Which animal is known as the King of the Jungle?", "options": ["Tiger", "Lion", "Elephant", "Bear"], "answer": 1}
 ]
