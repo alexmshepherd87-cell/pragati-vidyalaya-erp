@@ -14,6 +14,7 @@ const PUBLIC = path.join(__dirname, 'public');
 const DEFAULTS = {
   teams: Number(process.env.TEAMS) || 5, direct: 10, pass: 5, negative: 0, time: 30, passTime: 15,
   autoPass: true, othersSee: false, tvSee: true, strikeWrong: false,
+  buzzPoints: 10, buzzMinus: 5, buzzTime: 20, buzzAnswerTime: 10, externalOnly: false,
 };
 
 function fresh(questions, settings, names) {
@@ -24,9 +25,9 @@ function fresh(questions, settings, names) {
     questions,
     qIndex: 0,
     phase: 'ready',        // ready | live | paused | timeup | revealed | done
-    mode: 'team',          // team | open
+    mode: 'team',          // team | open | buzzer
     startTeam: 0,          // whose direct question this is
-    turn: 0,
+    turn: 0,               // -1 while the buzzers are open
     tried: {},             // team -> choice (null = timed out / passed)
     round: 1,              // changes on every turn, rejects stale taps
     deadline: 0, remaining: 0,
@@ -40,6 +41,7 @@ function fresh(questions, settings, names) {
 const sample = () => JSON.parse(fs.readFileSync(path.join(__dirname, 'questions.json'), 'utf8'));
 let S;
 try { S = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); } catch { S = fresh(sample()); }
+S.settings = { ...DEFAULTS, ...S.settings }; // settings added by newer versions
 
 function save() {
   fs.mkdirSync(DATA, { recursive: true });
@@ -80,19 +82,41 @@ function passOn() {
   reveal('Nobody got it');
 }
 
+// A wrong or missing answer after buzzing: lose points, reopen the buzzers for the rest.
+function buzzerMiss(team, why) {
+  score(team, -S.settings.buzzMinus);
+  S.message = `${S.names[team]} ${why}` + (S.settings.buzzMinus ? ` −${S.settings.buzzMinus}` : '');
+  if (Object.keys(S.tried).length >= count()) return reveal(S.message);
+  S.turn = -1;
+  S.round++;
+  startClock(S.settings.buzzTime);
+}
+
+// Only the first press that reaches the server wins.
+function buzz(team) {
+  if (S.mode !== 'buzzer' || S.phase !== 'live' || Date.now() > S.deadline) return false;
+  if (S.turn !== -1 || team in S.tried) return false;
+  S.turn = team;
+  S.round++;
+  S.message = `🔔 ${S.names[team]} pressed first!`;
+  startClock(S.settings.buzzAnswerTime);
+  return true;
+}
+
 function answer(team, choice) {
   if (S.phase !== 'live' || Date.now() > S.deadline) return false;
-  if (S.mode === 'team' && team !== S.turn) return false;
+  if (S.mode !== 'open' && team !== S.turn) return false;
   if (team in S.tried) return false;
   const direct = Object.keys(S.tried).length === 0;
   S.tried[team] = choice;
   if (choice === question().answer) {
     S.winner = team;
-    const points = direct ? S.settings.direct : S.settings.pass;
+    const points = S.mode === 'buzzer' ? S.settings.buzzPoints : direct ? S.settings.direct : S.settings.pass;
     score(team, points);
     reveal(`${S.names[team]} is correct! +${points}`);
     return true;
   }
+  if (S.mode === 'buzzer') { buzzerMiss(team, 'is wrong'); return true; }
   score(team, -S.settings.negative);
   S.message = `${S.names[team]} is wrong`;
   if (S.mode === 'team') passOn();
@@ -101,6 +125,11 @@ function answer(team, choice) {
 }
 
 function timeUp() {
+  if (S.mode === 'buzzer') {
+    if (S.turn === -1) return reveal('Time is up');
+    S.tried[S.turn] = null;
+    return buzzerMiss(S.turn, 'did not answer');
+  }
   if (S.mode === 'open') return reveal('Time is up');
   S.message = `${S.names[S.turn]}: time is up`;
   S.tried[S.turn] = null;
@@ -155,6 +184,13 @@ const commands = {
     S.round++;
     startClock(S.settings.time);
   },
+  buzzer() {
+    if (S.phase !== 'ready') return;
+    S.mode = 'buzzer';
+    S.turn = -1;
+    S.round++;
+    startClock(S.settings.buzzTime);
+  },
   pause() {
     if (S.phase !== 'live') return;
     S.remaining = Math.max(0, S.deadline - Date.now());
@@ -171,7 +207,7 @@ const commands = {
     passOn();
   },
   openAll() {
-    if (!['live', 'paused', 'timeup'].includes(S.phase)) return;
+    if (S.mode === 'buzzer' || !['live', 'paused', 'timeup'].includes(S.phase)) return;
     if (S.mode === 'team') S.tried[S.turn] ??= null;
     if (Object.keys(S.tried).length >= count()) return reveal('Nobody got it');
     S.mode = 'open';
@@ -183,7 +219,8 @@ const commands = {
   },
   next() {
     if (S.phase === 'done') return;
-    if (S.phase !== 'ready') S.startTeam = (S.startTeam + 1) % count();
+    // A buzzer question does not use up anyone's turn.
+    if (S.phase !== 'ready' && S.mode !== 'buzzer') S.startTeam = (S.startTeam + 1) % count();
     if (S.qIndex + 1 >= S.questions.length) { S.phase = 'done'; S.message = ''; return; }
     prepare(S.qIndex + 1);
   },
@@ -199,7 +236,8 @@ const commands = {
     if (inTeams(team) && Number.isFinite(points)) score(team, points);
   },
   settings({ settings, names }) {
-    const limits = { teams: [2, 7], direct: [0, 1000], pass: [0, 1000], negative: [0, 1000], time: [5, 600], passTime: [5, 600] };
+    const limits = { teams: [2, 7], direct: [0, 1000], pass: [0, 1000], negative: [0, 1000], time: [5, 600], passTime: [5, 600],
+      buzzPoints: [0, 1000], buzzMinus: [0, 1000], buzzTime: [5, 600], buzzAnswerTime: [3, 600] };
     for (const [key, value] of Object.entries(settings || {})) {
       if (key in limits) {
         const [min, max] = limits[key];
@@ -250,13 +288,16 @@ function view(client) {
     ? Object.values(S.tried).filter(c => c !== null) : [];
   let visible;
   if (client.role === 'tv') {
-    visible = revealed || (running && (S.mode === 'open' || S.settings.tvSee));
+    visible = revealed || (running && (S.mode !== 'team' || S.settings.tvSee));
   } else {
     const mine = running && (S.mode === 'open' || S.turn === client.team);
-    visible = revealed || mine || (running && S.settings.othersSee);
+    const buzzing = S.mode === 'buzzer';
+    visible = revealed || mine || (running && (buzzing || S.settings.othersSee));
     base.team = client.team;
     base.myChoice = S.tried[client.team] ?? null;
     base.canAnswer = S.phase === 'live' && mine && !(client.team in S.tried);
+    base.canBuzz = buzzing && S.phase === 'live' && S.turn === -1 && !(client.team in S.tried);
+    base.externalOnly = S.settings.externalOnly;
   }
   return {
     ...base, struck,
@@ -310,6 +351,13 @@ function api(route, body, res) {
     if (body.round !== S.round || ![0, 1, 2, 3].includes(body.choice) || !answer(team, body.choice)) {
       return reply(res, 409, { error: 'Answers are not accepted now' });
     }
+    reply(res, 200, { ok: true });
+    return changed();
+  }
+  if (route === '/api/buzz') {
+    const team = teamOf(body.token);
+    if (team === null) return reply(res, 403, { error: 'Please join again' });
+    if (body.round !== S.round || !buzz(team)) return reply(res, 409, { error: 'Too late' });
     reply(res, 200, { ok: true });
     return changed();
   }

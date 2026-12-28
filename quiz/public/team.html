@@ -10,6 +10,9 @@
   .option { font-size: clamp(1.1rem, 3vw, 2rem); min-height: 4.2em; }
   .status { text-align: center; font-size: clamp(1.2rem, 3vw, 2rem); color: #ffd257; }
   #timer { font-size: 2rem; }
+  #buzz { align-self: center; width: min(60vw, 320px); aspect-ratio: 1; border-radius: 50%; background: #d62b3f; border: 10px solid #ff9aa6; font-size: 3rem; font-weight: 800; touch-action: manipulation; }
+  #buzz:disabled { background: #5b3540; border-color: #6d4b55; }
+  #keyTest { text-align: center; opacity: .6; }
   @media (max-width: 600px) { .options { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -26,6 +29,8 @@
     <div id="status" class="status"></div>
     <div id="question" class="question"></div>
     <div id="options" class="options"></div>
+    <button id="buzz" class="hidden">BUZZ</button>
+    <div id="keyTest"></div>
   </main>
 </div>
 <script src="/common.js"></script>
@@ -57,12 +62,40 @@ async function pick(choice) {
   if (!r.ok) render(state);
 }
 
+let buzzedRound = null;
+async function buzz() {
+  if (!state?.canBuzz || buzzedRound === state.round) return;
+  buzzedRound = state.round;
+  $('buzz').disabled = true;
+  const r = await post('/api/buzz', { token, round: state.round });
+  if (!r.ok && r.status !== 409) buzzedRound = null; // network problem: allow another press
+  if (!r.ok) render(state);
+}
+// React the moment the finger touches, not when it lifts.
+$('buzz').onpointerdown = buzz;
+
+// An external USB or Bluetooth buzzer acts as a keyboard.
+document.addEventListener('keydown', e => {
+  const isBuzzer = e.key.length === 1 || ['Enter', 'PageUp', 'PageDown'].includes(e.key);
+  if (!token || !isBuzzer || e.ctrlKey || e.metaKey || e.altKey) return;
+  e.preventDefault(); // Enter or Space must never press an answer button
+  if (e.repeat) return;
+  $('keyTest').textContent = `Buzzer detected ✓ (${e.key === ' ' ? 'Space' : e.key})`;
+  buzz();
+});
+
 function statusText(s) {
   const turn = s.names[s.turn];
   if (s.phase === 'done') return 'The quiz is over. Thank you!';
   if (s.phase === 'ready') return `Question ${s.number} — please wait`;
   if (s.phase === 'revealed') return s.message || 'Correct answer';
   if (s.phase === 'paused') return 'Paused';
+  if (s.mode === 'buzzer') {
+    if (s.canAnswer) return 'You buzzed first! Choose your answer';
+    if (s.canBuzz) return s.externalOnly ? 'Press your buzzer!' : 'Press BUZZ!';
+    if (s.myChoice !== null || s.turn === -1) return 'Your chance is over';
+    return `${turn} pressed first`;
+  }
   if (s.canAnswer) return s.mode === 'open' ? 'Open to all! Answer fast' : 'Your turn!';
   if (s.myChoice !== null || (s.mode === 'open' && s.phase === 'live')) return 'Your chance is over';
   return `${turn}'s turn`;
@@ -76,6 +109,9 @@ function render(s) {
   $('status').textContent = statusText(s);
   $('question').textContent = s.question ? s.question.q : '';
   drawOptions($('options'), s, pick);
+  const running = ['live', 'paused', 'timeup'].includes(s.phase);
+  $('buzz').classList.toggle('hidden', !(running && s.mode === 'buzzer' && s.turn === -1 && !s.externalOnly));
+  $('buzz').disabled = !s.canBuzz;
 }
 
 function start() { connect({ role: 'team', token }, render, showJoin); }

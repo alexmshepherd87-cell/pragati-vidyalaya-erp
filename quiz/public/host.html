@@ -37,6 +37,7 @@
     <label>Starting team <select id="startTeam"></select></label>
     <button class="go" data-command="start" data-mode="team">▶ Team question</button>
     <button class="go" data-command="start" data-mode="open">▶ Open to All</button>
+    <button class="go" data-command="buzzer">🔔 Buzzer question</button>
   </section>
   <section class="row">
     <button class="alt" data-command="pause">⏸ Pause</button>
@@ -63,6 +64,12 @@
     <label>Other teams can also see the question <input type="checkbox" data-key="othersSee"></label>
     <label>Show team questions on TV <input type="checkbox" data-key="tvSee"></label>
     <label>Cross out wrong options <input type="checkbox" data-key="strikeWrong"></label>
+    <p><b>Buzzer round</b></p>
+    <label>Points: correct <input type="number" data-key="buzzPoints"></label>
+    <label>Minus for a wrong answer <input type="number" data-key="buzzMinus"></label>
+    <label>Time to press (seconds) <input type="number" data-key="buzzTime"></label>
+    <label>Time to answer after pressing (seconds) <input type="number" data-key="buzzAnswerTime"></label>
+    <label>External buzzer only (no BUZZ button on tablets) <input type="checkbox" data-key="externalOnly"></label>
     <div id="names"></div>
     <div class="row"><button id="saveSettings">Save</button></div>
   </details>
@@ -117,7 +124,7 @@ function render(s) {
   const running = ['live', 'paused', 'timeup'].includes(s.phase);
   const phases = { ready: 'Ready', live: 'Running', paused: 'Paused', timeup: 'Time is up', revealed: 'Answer shown', done: 'Quiz over' };
   $('number').textContent = `Question ${s.number} / ${s.total}`;
-  $('info').textContent = `${phases[s.phase]}` + (running ? ` — ${s.mode === 'open' ? 'Open to all' : s.names[s.turn]}` : '');
+  $('info').textContent = `${phases[s.phase]}` + (running ? ` — ${s.mode === 'open' ? 'Open to all' : s.turn === -1 ? 'Buzzers open' : s.names[s.turn]}` : '');
   $('question').textContent = s.question.q;
   $('message').textContent = s.message;
   drawOptions($('options'), s);
@@ -129,7 +136,7 @@ function render(s) {
   select.disabled = s.phase !== 'ready';
 
   const allowed = {
-    start: s.phase === 'ready', pause: s.phase === 'live', resume: s.phase === 'paused',
+    start: s.phase === 'ready', buzzer: s.phase === 'ready', pause: s.phase === 'live', resume: s.phase === 'paused',
     pass: running && s.mode === 'team', openAll: running && s.mode === 'team',
     reveal: running, next: !running && s.phase !== 'done',
     previous: !running && (s.number > 1 || s.phase === 'done'), undo: s.canUndo,

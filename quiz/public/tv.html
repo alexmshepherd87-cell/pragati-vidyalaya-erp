@@ -32,7 +32,7 @@
 function render(s) {
   const running = ['live', 'paused', 'timeup'].includes(s.phase);
   $('number').textContent = `Question ${s.number} / ${s.total}`;
-  $('turn').textContent = !running ? '' : s.mode === 'open' ? 'Open to all teams' : `${s.names[s.turn]}'s turn`;
+  $('turn').textContent = !running ? '' : s.mode === 'open' ? 'Open to all teams' : s.turn === -1 ? '🔔 Buzzer round' : `${s.names[s.turn]}'s turn`;
   $('status').textContent =
     s.phase === 'ready' ? 'Get ready…' :
     s.phase === 'done' ? '🏆 ' + s.names.filter((_, i) => s.scores[i] === Math.max(...s.scores)).join(', ') :
@@ -41,7 +41,7 @@ function render(s) {
   drawOptions($('options'), s);
   $('scores').replaceChildren(...s.names.map((name, i) => {
     const card = el('div', 'card');
-    if (running && s.mode === 'team' && s.turn === i) card.classList.add('turn');
+    if (running && s.mode !== 'open' && s.turn === i) card.classList.add('turn');
     if (s.phase === 'revealed' && s.winner === i) card.classList.add('winner');
     card.append(el('span', '', name), el('b', '', s.scores[i]));
     return card;
