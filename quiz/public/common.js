@@ -57,6 +57,12 @@ function tick() {
 }
 setInterval(tick, 200);
 
+const fullButton = $('full');
+if (fullButton) {
+  fullButton.onclick = () => document.documentElement.requestFullscreen?.();
+  document.addEventListener('fullscreenchange', () => fullButton.classList.toggle('hidden', Boolean(document.fullscreenElement)));
+}
+
 // Draws the four options. onPick is given only on a tablet.
 function drawOptions(box, s, onPick) {
   box.replaceChildren();

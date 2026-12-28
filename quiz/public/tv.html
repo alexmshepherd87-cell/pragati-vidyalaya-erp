@@ -17,6 +17,7 @@
   .card.turn { border-color: #ffd257; background: #3a3510; }
   .card.winner { border-color: #7ef0ad; background: #1c8c4e; }
 </style>
+<link rel="manifest" href="/tv.webmanifest"><link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/icon-192.png"><meta name="mobile-web-app-capable" content="yes">
 </head>
 <body>
 <div id="offline" class="offline hidden">Connection lost, retrying…</div>
@@ -27,6 +28,7 @@
   <div id="options" class="options"></div>
 </main>
 <footer id="scores"></footer>
+<button id="full" title="Full screen">⛶</button>
 <script src="/common.js"></script>
 <script>
 function render(s) {

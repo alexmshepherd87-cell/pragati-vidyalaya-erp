@@ -15,6 +15,7 @@
   #keyTest { text-align: center; opacity: .6; }
   @media (max-width: 600px) { .options { grid-template-columns: 1fr; } }
 </style>
+<link rel="manifest" href="/team.webmanifest"><link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/icon-192.png"><meta name="mobile-web-app-capable" content="yes">
 </head>
 <body>
 <div id="offline" class="offline hidden">Connection lost, retrying…</div>
@@ -33,6 +34,7 @@
     <div id="keyTest"></div>
   </main>
 </div>
+<button id="full" title="Full screen">⛶</button>
 <script src="/common.js"></script>
 <script>
 let token = localStorage.getItem('quizToken');
