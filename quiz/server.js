@@ -16,6 +16,7 @@ const DEFAULTS = {
   autoPass: true, othersSee: false, tvSee: true, strikeWrong: false,
   buzzPoints: 10, buzzMinus: 5, buzzTime: 20, buzzAnswerTime: 10, externalOnly: false,
   suspense: true,        // the quiz master reveals each tapped answer
+  allScore: false,       // open to all: every correct team scores, not only the fastest
 };
 
 function fresh(questions, settings, names) {
@@ -30,6 +31,8 @@ function fresh(questions, settings, names) {
     startTeam: 0,          // whose direct question this is
     turn: 0,               // -1 while the buzzers are open
     tried: {},             // team -> choice (null = timed out / passed)
+    picks: {},             // open to all: team -> { choice, order }, secret until revealed
+    winners: [],
     round: 1,              // changes on every turn, rejects stale taps
     deadline: 0, remaining: 0,
     winner: null,
@@ -43,6 +46,8 @@ const sample = () => JSON.parse(fs.readFileSync(path.join(__dirname, 'questions.
 let S;
 try { S = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); } catch { S = fresh(sample()); }
 S.settings = { ...DEFAULTS, ...S.settings }; // settings added by newer versions
+S.picks ||= {};
+S.winners ||= [];
 
 function save() {
   fs.mkdirSync(DATA, { recursive: true });
@@ -65,9 +70,9 @@ function reveal(message) {
   S.message = message;
 }
 
-function score(team, points) {
+function score(team, points, round = S.round) {
   if (!points) return;
-  S.undo.push({ team, points });
+  S.undo.push({ team, points, round });
   S.scores[team] += points;
 }
 
@@ -109,7 +114,12 @@ function buzz(team) {
 function answer(team, choice) {
   if (S.phase !== 'live' || Date.now() > S.deadline) return false;
   if (S.mode !== 'open' && team !== S.turn) return false;
-  if (team in S.tried) return false;
+  if (team in S.tried || team in S.picks) return false;
+  if (S.mode === 'open') {
+    S.picks[team] = { choice, order: Object.keys(S.picks).length + 1 };
+    if (Object.keys(S.picks).length + Object.keys(S.tried).length >= count()) closeOpen('All answers are in');
+    return true;
+  }
   if (!S.settings.suspense) { judge(team, choice); return true; }
   S.pending = { team, choice };
   S.phase = 'locked';
@@ -123,6 +133,7 @@ function judge(team, choice) {
   S.tried[team] = choice;
   if (choice === question().answer) {
     S.winner = team;
+    S.winners = [team];
     const points = S.mode === 'buzzer' ? S.settings.buzzPoints : direct ? S.settings.direct : S.settings.pass;
     score(team, points);
     return reveal(`${S.names[team]} is correct! +${points}`);
@@ -131,9 +142,30 @@ function judge(team, choice) {
   if (S.mode === 'buzzer') return buzzerMiss(team, 'is wrong');
   score(team, -S.settings.negative);
   S.message = `${S.names[team]} is wrong`;
-  if (S.mode === 'team') passOn();
-  else if (Object.keys(S.tried).length >= count()) reveal('Nobody got it');
-  else if (S.phase === 'locked') startClock(S.settings.passTime);
+  passOn();
+}
+
+// Open to all: no more taps; wait for the quiz master, or score straight away.
+function closeOpen(message) {
+  if (!Object.keys(S.picks).length) return reveal(message);
+  if (!S.settings.suspense) return judgeOpen();
+  S.phase = 'locked';
+  S.message = message;
+}
+
+function judgeOpen() {
+  const points = Object.keys(S.tried).length ? S.settings.pass : S.settings.direct;
+  S.winners = [];
+  const fastestFirst = Object.keys(S.picks).map(Number).sort((a, b) => S.picks[a].order - S.picks[b].order);
+  for (const team of fastestFirst) {
+    const { choice } = S.picks[team];
+    S.tried[team] = choice;
+    if (choice !== question().answer) score(team, -S.settings.negative);
+    else if (S.settings.allScore || !S.winners.length) { S.winners.push(team); score(team, points); }
+  }
+  S.winner = S.winners[0] ?? null;
+  const names = S.winners.map(t => S.names[t]).join(', ');
+  reveal(S.winners.length ? `${names} ${S.winners.length > 1 ? 'are' : 'is'} correct! +${points}` : 'Nobody got it');
 }
 
 function timeUp() {
@@ -142,7 +174,7 @@ function timeUp() {
     S.tried[S.turn] = null;
     return buzzerMiss(S.turn, 'did not answer');
   }
-  if (S.mode === 'open') return reveal('Time is up');
+  if (S.mode === 'open') return closeOpen('Time is up');
   S.message = `${S.names[S.turn]}: time is up`;
   S.tried[S.turn] = null;
   if (S.settings.autoPass) passOn();
@@ -154,6 +186,8 @@ function prepare(index) {
   S.phase = 'ready';
   S.tried = {};
   S.pending = S.wrong = null;
+  S.picks = {};
+  S.winners = [];
   S.winner = null;
   S.message = '';
   S.turn = S.startTeam;
@@ -194,6 +228,7 @@ const commands = {
     S.mode = mode === 'open' ? 'open' : 'team';
     if (inTeams(team)) S.startTeam = team;
     S.turn = S.startTeam;
+    S.picks = {};
     S.round++;
     startClock(S.settings.time);
   },
@@ -220,14 +255,16 @@ const commands = {
     passOn();
   },
   openAll() {
-    if (S.mode === 'buzzer' || !['live', 'paused', 'timeup'].includes(S.phase)) return;
-    if (S.mode === 'team') S.tried[S.turn] ??= null;
+    if (S.mode !== 'team' || !['live', 'paused', 'timeup'].includes(S.phase)) return;
+    S.tried[S.turn] ??= null;
+    S.picks = {};
     if (Object.keys(S.tried).length >= count()) return reveal('Nobody got it');
     S.mode = 'open';
     S.round++;
     startClock(S.settings.passTime);
   },
   reveal() {
+    if (S.mode === 'open' && Object.keys(S.picks).length && ['live', 'locked', 'paused', 'timeup'].includes(S.phase)) return judgeOpen();
     if (S.phase === 'locked') return judge(S.pending.team, S.pending.choice);
     if (['ready', 'live', 'paused', 'timeup'].includes(S.phase)) reveal('');
   },
@@ -243,11 +280,17 @@ const commands = {
     else if (S.qIndex > 0) prepare(S.qIndex - 1);
   },
   undo() {
+    // Takes back everything one reveal gave, which can be several teams in open to all.
     const last = S.undo.pop();
-    if (last) S.scores[last.team] -= last.points;
+    if (!last) return;
+    S.scores[last.team] -= last.points;
+    while (last.round != null && S.undo.at(-1)?.round === last.round) {
+      const more = S.undo.pop();
+      S.scores[more.team] -= more.points;
+    }
   },
   adjust({ team, points }) {
-    if (inTeams(team) && Number.isFinite(points)) score(team, points);
+    if (inTeams(team) && Number.isFinite(points)) score(team, points, null);
   },
   settings({ settings, names }) {
     const limits = { teams: [2, 7], direct: [0, 1000], pass: [0, 1000], negative: [0, 1000], time: [5, 600], passTime: [5, 600],
@@ -287,14 +330,15 @@ function view(client) {
     deadline: S.deadline, remaining: S.remaining, message: S.message, winner: S.winner,
     teams: count(), names: S.names.slice(0, count()), scores: S.scores.slice(0, count()),
     number: S.qIndex + 1, total: S.questions.length,
-    pending: S.pending || null,
+    pending: S.pending || null, winners: S.winners,
+    answered: Object.keys(S.picks).map(Number),
     wrong: S.wrong && Date.now() - S.wrong.at < 2500 ? S.wrong.choice : null,
   };
   const q = question();
   const show = { q: q.q, options: q.options };
   if (client.role === 'host') {
     return {
-      ...base, question: { ...show, answer: q.answer }, tried: S.tried, startTeam: S.startTeam,
+      ...base, question: { ...show, answer: q.answer }, tried: S.tried, picks: S.picks, startTeam: S.startTeam,
       settings: S.settings, allNames: S.names, joined: Object.keys(S.tokens).map(Number),
       online: [...clients].filter(c => c.role === 'team').map(c => c.team),
       hasTV: [...clients].some(c => c.role === 'tv'), canUndo: S.undo.length > 0,
@@ -304,14 +348,20 @@ function view(client) {
     ? Object.values(S.tried).filter(c => c !== null) : [];
   let visible;
   if (client.role === 'tv') {
+    base.picks = revealed ? S.picks : {}; // choices stay secret until the reveal
     visible = revealed || (running && (S.mode !== 'team' || S.settings.tvSee));
   } else {
     const mine = running && (S.mode === 'open' || S.turn === client.team);
     const buzzing = S.mode === 'buzzer';
     visible = revealed || mine || (running && (buzzing || S.settings.othersSee));
     base.team = client.team;
-    base.myChoice = S.pending?.team === client.team ? S.pending.choice : S.tried[client.team] ?? null;
-    base.canAnswer = S.phase === 'live' && mine && !(client.team in S.tried);
+    base.myChoice = S.pending?.team === client.team ? S.pending.choice : S.picks[client.team]?.choice ?? S.tried[client.team] ?? null;
+    // A tablet never sees what another team tapped.
+    if (S.pending && S.pending.team !== client.team) {
+      base.pending = { team: S.pending.team };
+      base.message = `${S.names[S.pending.team]} has locked an answer`;
+    }
+    base.canAnswer = S.phase === 'live' && mine && !(client.team in S.tried) && !(client.team in S.picks);
     base.canBuzz = buzzing && S.phase === 'live' && S.turn === -1 && !(client.team in S.tried);
     base.externalOnly = S.settings.externalOnly;
   }

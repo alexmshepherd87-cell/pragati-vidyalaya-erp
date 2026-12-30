@@ -99,7 +99,8 @@ function statusText(s) {
   if (s.phase === 'ready') return `Question ${s.number} — please wait`;
   if (s.phase === 'revealed') return s.message || 'Correct answer';
   if (s.phase === 'paused') return 'Paused';
-  if (s.phase === 'locked') return s.pending.team === s.team ? 'Answer locked! Wait for the result…' : `${s.names[s.pending.team]} has locked an answer`;
+  if (s.mode === 'open' && s.phase !== 'revealed' && s.myChoice !== null) return 'Answer locked! Wait for the result…';
+  if (s.phase === 'locked') return s.pending?.team === s.team ? 'Answer locked! Wait for the result…' : s.pending ? `${s.names[s.pending.team]} has locked an answer` : s.message;
   if (s.mode === 'buzzer') {
     if (s.canAnswer) return 'You buzzed first! Choose your answer';
     if (s.canBuzz) return s.externalOnly ? 'Press your buzzer!' : 'Press BUZZ!';

@@ -7,13 +7,18 @@
   body { height: 100vh; overflow: hidden; display: flex; flex-direction: column; padding: 2vh 3vw; gap: 2vh; font-size: 2.2vw; }
   header { display: flex; justify-content: space-between; align-items: center; min-height: 6vw; }
   #timer { font-size: 5vw; }
-  main { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 4vh; }
+  main { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 2.5vh; }
   .question { font-size: 3.6vw; text-align: center; }
   .option { font-size: 2.6vw; }
   .status { text-align: center; font-size: 3vw; color: #ffd257; }
   footer { display: flex; gap: 1vw; }
   .card { flex: 1; background: #17224a; border: 3px solid transparent; border-radius: 1vw; padding: 1vh .5vw; text-align: center; }
   .card b { display: block; font-size: 3.2vw; }
+  .card small { display: block; font-size: 1.7vw; min-height: 2.2vw; }
+  .card.right { border-color: #7ef0ad; }
+  .card.right small { color: #7ef0ad; }
+  .card.miss { border-color: #ff9aa6; }
+  .card.miss small { color: #ff9aa6; }
   .card.turn { border-color: #ffd257; background: #3a3510; }
   #party { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 4; }
   #party i { position: absolute; top: -3vh; width: 1vw; height: 1.8vw; animation: fall linear forwards; }
@@ -89,8 +94,18 @@ function render(s) {
   $('scores').replaceChildren(...s.names.map((name, i) => {
     const card = el('div', 'card');
     if (running && s.mode !== 'open' && s.turn === i) card.classList.add('turn');
-    if (s.phase === 'revealed' && s.winner === i) card.classList.add('winner');
+    if (s.phase === 'revealed' && s.winners.includes(i)) card.classList.add('winner');
     card.append(el('span', '', name), el('b', '', s.scores[i]));
+    if (s.mode === 'open' && (running || s.phase === 'revealed')) {
+      const pick = s.picks[i];
+      let text = s.answered.includes(i) ? '🔒 answered' : '';
+      if (pick && s.question) {
+        const right = pick.choice === s.question.answer;
+        text = `${right ? '✓' : '✗'} ${'ABCD'[pick.choice]}. ${s.question.options[pick.choice]}`;
+        card.classList.add(right ? 'right' : 'miss');
+      }
+      card.append(el('small', '', text));
+    }
     return card;
   }));
 }

@@ -66,6 +66,7 @@
     <label>Other teams can also see the question <input type="checkbox" data-key="othersSee"></label>
     <label>Show team questions on TV <input type="checkbox" data-key="tvSee"></label>
     <label>Suspense: I reveal each answer <input type="checkbox" data-key="suspense"></label>
+    <label>Open to all: every correct team gets points <input type="checkbox" data-key="allScore"></label>
     <label>Cross out wrong options <input type="checkbox" data-key="strikeWrong"></label>
     <p><b>Buzzer round</b></p>
     <label>Points: correct <input type="number" data-key="buzzPoints"></label>
@@ -149,7 +150,7 @@ function render(s) {
   $('teamTable').replaceChildren(...s.names.map((name, i) => {
     const row = el('tr');
     const link = s.online.includes(i) ? '🟢' : s.joined.includes(i) ? '🔴' : '⚪';
-    const tried = i in s.tried ? (s.tried[i] === null ? 'Passed' : 'ABCD'[s.tried[i]]) : '';
+    const tried = i in s.tried ? (s.tried[i] === null ? 'Passed' : 'ABCD'[s.tried[i]]) : 'ABCD'[s.picks[i]?.choice] || '';
     row.append(el('td', '', `${link} ${name}`), el('td', '', tried), el('td', '', s.scores[i]));
     const actions = el('td', 'row');
     for (const points of [5, -5]) {
