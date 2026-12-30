@@ -16,12 +16,26 @@
   .title { display: flex; align-items: center; gap: 1.2vw; text-align: center; }
   .title img { width: 5vw; }
   .title b { display: block; letter-spacing: .25em; color: #ffd257; font-size: 1.9vw; }
-  #soundHint { position: fixed; top: 1.2vh; left: 50%; transform: translateX(-50%); background: #c98a00; border-radius: 2em; padding: .2em 1em; font-size: 1.4vw; z-index: 6; }
+  #soundHint { position: fixed; top: 2vh; left: 2vw; background: #c98a00; border-radius: 2em; padding: .2em 1em; font-size: 1.4vw; z-index: 6; }
   .status { text-align: center; font-size: 3vw; color: #ffd257; }
   footer { display: flex; gap: .8vw; }
+  .stage footer .card { border: .35vw solid #c9a227; box-shadow: inset 0 0 1.2vw rgba(201,162,39,.25); }
+  .stage footer .card.turn { border-color: #fff; box-shadow: 0 0 1.5vw #ffd257; }
+  .stage footer .card.winner, .stage footer .card.right { border-color: #7ef0ad; }
+  .stage footer .card.miss { border-color: #ff9aa6; }
   .card span { display: block; overflow-wrap: anywhere; }
   .card { flex: 1; min-width: 0; background: #17224a; border: 3px solid transparent; border-radius: 1vw; padding: 1vh .5vw; text-align: center; }
-  .card b { display: block; font-size: 3.2vw; }
+  main { min-height: 0; }
+  footer { flex-shrink: 0; }
+  body.compact main { gap: 1.2vh; }
+  body.compact .status { font-size: 2.6vw; }
+  body.compact.won .status { font-size: 3.6vw; }
+  body.compact .question { font-size: 2.6vw; padding: .3em 1em; }
+  body.compact .option { font-size: 2.1vw; padding-top: .35em; padding-bottom: .35em; }
+  body.compact .card b { font-size: 4.6vw; }
+  body.compact .card small { font-size: 1.4vw; min-height: 1.8vw; }
+  .card b { display: block; font-size: 6vw; line-height: 1.05; font-weight: 900; color: #ffd257; font-variant-numeric: tabular-nums; }
+  .card.winner b { color: #fff; }
   .card small { display: block; font-size: 1.7vw; min-height: 2.2vw; }
   .card.right { border-color: #7ef0ad; }
   .card.right small { color: #7ef0ad; }
@@ -92,6 +106,7 @@ function render(s) {
     s.phase === 'ready' ? 'Get ready…' :
     s.phase === 'done' ? '🏆 ' + s.names.filter((_, i) => s.scores[i] === Math.max(...s.scores)).join(', ') :
     s.phase === 'paused' ? 'Paused' : s.message;
+  document.body.classList.toggle('compact', s.mode === 'open' && (running || s.phase === 'revealed'));
   $('question').textContent = s.question ? s.question.q : '';
   drawOptions($('options'), s);
   if (s.wrong !== null) $('options').children[s.wrong]?.classList.add('missed');
