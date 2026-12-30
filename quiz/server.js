@@ -435,9 +435,15 @@ const server = http.createServer((req, res) => {
   }
   if (url.pathname === '/api/addresses') return reply(res, 200, { addresses: addresses() });
   const pages = { '/join': 'join.html', '/': 'index.html', '/host': 'host.html', '/team': 'team.html', '/tv': 'tv.html' };
-  const file = path.join(PUBLIC, path.basename(pages[url.pathname] || url.pathname));
+  // Tablet keyboards like to type "/Team" or "/team/".
+  const route = url.pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  const file = path.join(PUBLIC, path.basename(pages[route] || route));
   fs.readFile(file, (err, data) => {
-    if (err) return reply(res, 404, { error: 'Not found' });
+    if (err) {
+      res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
+      return res.end('<meta name="viewport" content="width=device-width"><h2>Page not found</h2>' +
+        '<p style="font-size:1.5em"><a href="/team">Team tablet</a> | <a href="/tv">TV</a> | <a href="/host">Quiz master</a></p>');
+    }
     res.writeHead(200, { 'Content-Type': `${TYPES[path.extname(file)] || 'application/octet-stream'}; charset=utf-8` });
     res.end(data);
   });
