@@ -66,6 +66,11 @@
   <p class="admin"><a href="/join" target="_blank" style="color:#ffd257">📱 Show QR codes to join</a></p>
   <section id="scoreLine"></section>
   <section class="admin"><table id="teamTable"></table><p id="tvState" style="margin-top:.5em"></p></section>
+  <section class="row admin"><b>Load questions:</b>
+    <button data-set="history1">History Round 1 (16)</button>
+    <button data-set="history7">History Round 7 Buzzer (15)</button>
+    <button class="alt" data-set="sample">Sample (5)</button>
+  </section>
   <details id="settings" class="admin">
     <summary>Settings</summary>
     <label>Number of teams <input type="number" data-key="teams" min="2" max="8"></label>
@@ -208,6 +213,9 @@ $('saveSettings').onclick = async () => {
   const names = [...document.querySelectorAll('.teamName')].map(i => i.value);
   if (await send('settings', { settings, names })) { filledSettings = false; $('settings').open = false; }
 };
+document.querySelectorAll('[data-set]').forEach(b => b.onclick = async () => {
+  if (confirm(`Replace the questions with "${b.textContent}"? Points stay as they are.`)) await send('loadSet', { set: b.dataset.set });
+});
 $('load').onclick = async () => { if (await send('load', { text: $('text').value })) alert('Questions added'); };
 $('restart').onclick = () => confirm('Set all points to zero?') && send('restart').then(() => filledSettings = false);
 if (pin) login(pin);

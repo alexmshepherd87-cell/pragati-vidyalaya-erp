@@ -217,6 +217,12 @@ function parseQuestions(text) {
   });
 }
 
+// Ready-made question sets that the laptop can load with one press.
+const SETS = {
+  history1: 'history-quiz/app-round1.txt',
+  history7: 'history-quiz/app-round7-buzzer.txt',
+};
+
 // ---- host commands ----
 const inTeams = t => Number.isInteger(t) && t >= 0 && t < count();
 const commands = {
@@ -306,6 +312,15 @@ const commands = {
     if (S.startTeam >= count()) S.startTeam = 0;
     if (S.turn >= count()) prepare(S.qIndex);
   },
+  loadSet({ set }) {
+    let questions;
+    if (set === 'sample') questions = sample();
+    else if (Object.hasOwn(SETS, set)) questions = parseQuestions(fs.readFileSync(path.join(__dirname, SETS[set]), 'utf8'));
+    else throw new Error('No such question set');
+    S.questions = questions;
+    S.startTeam = 0;
+    prepare(0);
+  },
   load({ text }) {
     const questions = parseQuestions(text);
     S.questions = questions;
@@ -320,7 +335,7 @@ const commands = {
   },
   release({ team }) { delete S.tokens[team]; },
 };
-const LOCKED_WHILE_RUNNING = ['settings', 'load', 'restart', 'previous', 'next'];
+const LOCKED_WHILE_RUNNING = ['settings', 'load', 'loadSet', 'restart', 'previous', 'next'];
 
 // ---- what each screen is allowed to see ----
 function view(client) {
