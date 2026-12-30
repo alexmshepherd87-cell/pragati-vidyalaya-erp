@@ -94,7 +94,12 @@ const Sounds = (() => {
     if (!files[name]) return make[name](ctx, ctx.destination, ctx.currentTime);
     const source = ctx.createBufferSource();
     source.buffer = files[name];
-    source.connect(ctx.destination);
+    // Recordings differ in loudness, so bring the loudest point of each up to the same level.
+    let peak = 0.01;
+    for (const v of files[name].getChannelData(0)) peak = Math.max(peak, Math.abs(v));
+    const volume = ctx.createGain();
+    volume.gain.value = Math.min(6, 0.9 / peak);
+    source.connect(volume).connect(ctx.destination);
     source.start();
   }
 
