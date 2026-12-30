@@ -16,19 +16,49 @@ async function post(url, body) {
   }
 }
 
-let state = null, skew = 0, stream = null;
+let state = null, skew = 0, stream = null, synced = false, opening = null, draw = () => {};
+const serverNow = () => Date.now() + skew;
+
+// Learn the server's clock. The quickest of a few round trips gives the best estimate,
+// so a tablet on slow WiFi still opens the question at the same moment as the others.
+async function syncClock() {
+  let best = null;
+  for (let i = 0; i < 5; i++) {
+    try {
+      const sent = Date.now();
+      const { now } = await (await fetch('/api/time', { cache: 'no-store' })).json();
+      const took = Date.now() - sent;
+      if (!best || took < best.took) best = { took, skew: now + took / 2 - Date.now() };
+    } catch { /* offline: keep the last estimate */ }
+  }
+  if (best) { skew = best.skew; synced = true; }
+}
+syncClock();
+setInterval(syncClock, 30000);
+
+const counting = () => state?.phase === 'live' && state.role !== 'host' && serverNow() < state.opensAt;
+
+// Draws the screen, holding the question back until the countdown ends.
+function show() {
+  clearTimeout(opening);
+  if (counting()) {
+    draw({ ...state, question: null, canAnswer: false, canBuzz: false, countdown: true });
+    opening = setTimeout(show, state.opensAt - serverNow());
+  } else draw(state);
+  tick();
+}
 
 // Live updates; the browser reconnects by itself if WiFi drops.
 function connect(params, render, onDenied) {
   stream?.close();
   stream = new EventSource('/events?' + new URLSearchParams(params));
   const offline = $('offline');
+  draw = render;
   stream.onmessage = e => {
     state = JSON.parse(e.data);
-    skew = state.now - Date.now();
+    if (!synced) skew = state.now - Date.now();
     offline?.classList.add('hidden');
-    render(state);
-    tick();
+    show();
   };
   stream.addEventListener('kicked', () => { stream.close(); onDenied?.(); });
   const current = stream;
@@ -42,7 +72,8 @@ function connect(params, render, onDenied) {
 
 function secondsLeft() {
   if (!state) return null;
-  if (state.phase === 'live') return Math.max(0, Math.ceil((state.deadline - Date.now() - skew) / 1000));
+  if (counting()) return Math.ceil((state.opensAt - serverNow()) / 1000);
+  if (state.phase === 'live') return Math.max(0, Math.ceil((state.deadline - Math.max(serverNow(), state.opensAt)) / 1000));
   if (state.phase === 'paused') return Math.ceil(state.remaining / 1000);
   if (state.phase === 'timeup') return 0;
   return null;

@@ -68,17 +68,17 @@ async function showJoin() {
 async function pick(choice) {
   document.querySelectorAll('button.option').forEach(b => b.disabled = true);
   const r = await post('/api/answer', { token, choice, round: state.round });
-  if (!r.ok) render(state);
+  if (!r.ok) show();
 }
 
 let buzzedRound = null;
 async function buzz() {
-  if (!state?.canBuzz || buzzedRound === state.round) return;
+  if (!state?.canBuzz || counting() || buzzedRound === state.round) return;
   buzzedRound = state.round;
   $('buzz').disabled = true;
   const r = await post('/api/buzz', { token, round: state.round });
   if (!r.ok && r.status !== 409) buzzedRound = null; // network problem: allow another press
-  if (!r.ok) render(state);
+  if (!r.ok) show();
 }
 // React the moment the finger touches, not when it lifts.
 $('buzz').onpointerdown = buzz;
@@ -95,6 +95,7 @@ document.addEventListener('keydown', e => {
 
 function statusText(s) {
   const turn = s.names[s.turn];
+  if (s.countdown) return 'Get ready…';
   if (s.phase === 'done') return 'The quiz is over. Thank you!';
   if (s.phase === 'ready') return `Question ${s.number} — please wait`;
   if (s.phase === 'revealed') return s.message || 'Correct answer';

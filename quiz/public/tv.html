@@ -84,7 +84,7 @@ function render(s) {
   const running = ['live', 'locked', 'paused', 'timeup'].includes(s.phase);
   $('number').textContent = `Question ${s.number} / ${s.total}`;
   $('turn').textContent = !running ? '' : s.mode === 'open' ? 'Open to all teams' : s.turn === -1 ? '🔔 Buzzer round' : `${s.names[s.turn]}'s turn`;
-  $('status').textContent =
+  $('status').textContent = s.countdown ? 'Get ready…' :
     s.phase === 'ready' ? 'Get ready…' :
     s.phase === 'done' ? '🏆 ' + s.names.filter((_, i) => s.scores[i] === Math.max(...s.scores)).join(', ') :
     s.phase === 'paused' ? 'Paused' : s.message;

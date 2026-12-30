@@ -6,7 +6,7 @@ const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 
-const VERSION = 6; // shown on screen, to tell an old server from a new one
+const VERSION = 7; // shown on screen, to tell an old server from a new one
 const PORT = Number(process.env.PORT) || 3000;
 const PIN = process.env.PIN || String(crypto.randomInt(1000, 10000));
 const DATA = process.env.DATA_DIR || path.join(__dirname, 'data');
@@ -18,7 +18,8 @@ const DEFAULTS = {
   autoPass: true, othersSee: false, tvSee: true, strikeWrong: false,
   buzzPoints: 10, buzzMinus: 5, buzzTime: 20, buzzAnswerTime: 10, externalOnly: false,
   suspense: true,        // the quiz master reveals each tapped answer
-  allScore: false,       // open to all: every correct team scores, not only the fastest
+  allScore: true,        // open to all: every correct team scores, however late
+  countdown: Number(process.env.COUNTDOWN ?? 3), // seconds before every screen shows the question together
 };
 
 function fresh(questions, settings, names) {
@@ -36,6 +37,8 @@ function fresh(questions, settings, names) {
     picks: {},             // open to all: team -> { choice, order }, secret until revealed
     winners: [],
     round: 1,              // changes on every turn, rejects stale taps
+    rules: 2,
+    opensAt: 0,            // the moment all screens show the question
     deadline: 0, remaining: 0,
     winner: null,
     message: '',
@@ -53,6 +56,7 @@ const firstQuestions = () => process.env.QUESTIONS
 try { S = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); } catch { S = fresh(firstQuestions()); }
 S.settings = { ...DEFAULTS, ...S.settings }; // settings added by newer versions
 S.picks ||= {};
+if (S.rules !== 2) { S.rules = 2; S.settings.allScore = true; } // older versions scored only the fastest
 S.winners ||= [];
 while (S.scores.length < 8) { S.scores.push(0); S.names.push('Team ' + S.scores.length); } // saved by a 7-team version
 
@@ -67,9 +71,18 @@ const count = () => S.settings.teams;
 // ---- game rules ----
 function startClock(seconds) {
   S.pending = null;
+  S.opensAt = 0;
   S.phase = 'live';
   S.deadline = Date.now() + seconds * 1000;
 }
+
+// A question appearing for the first time: count down so that slow tablets start level with fast ones.
+function openQuestion(seconds) {
+  const lead = S.settings.countdown;
+  startClock(seconds + lead);
+  if (lead) S.opensAt = Date.now() + lead * 1000;
+}
+const notOpenYet = () => Date.now() < S.opensAt;
 
 function reveal(message) {
   S.pending = null;
@@ -109,7 +122,7 @@ function buzzerMiss(team, why) {
 
 // Only the first press that reaches the server wins.
 function buzz(team) {
-  if (S.mode !== 'buzzer' || S.phase !== 'live' || Date.now() > S.deadline) return false;
+  if (S.mode !== 'buzzer' || S.phase !== 'live' || notOpenYet() || Date.now() > S.deadline) return false;
   if (S.turn !== -1 || team in S.tried) return false;
   S.turn = team;
   S.round++;
@@ -119,7 +132,7 @@ function buzz(team) {
 }
 
 function answer(team, choice) {
-  if (S.phase !== 'live' || Date.now() > S.deadline) return false;
+  if (S.phase !== 'live' || notOpenYet() || Date.now() > S.deadline) return false;
   if (S.mode !== 'open' && team !== S.turn) return false;
   if (team in S.tried || team in S.picks) return false;
   if (S.mode === 'open') {
@@ -243,23 +256,25 @@ const commands = {
     S.turn = S.startTeam;
     S.picks = {};
     S.round++;
-    startClock(S.settings.time);
+    openQuestion(S.settings.time);
   },
   buzzer() {
     if (S.phase !== 'ready') return;
     S.mode = 'buzzer';
     S.turn = -1;
     S.round++;
-    startClock(S.settings.buzzTime);
+    openQuestion(S.settings.buzzTime);
   },
   pause() {
     if (S.phase !== 'live') return;
     S.remaining = Math.max(0, S.deadline - Date.now());
+    S.lead = Math.max(0, S.opensAt - Date.now());
     S.phase = 'paused';
   },
   resume() {
     if (S.phase !== 'paused') return;
     S.deadline = Date.now() + S.remaining;
+    S.opensAt = S.lead ? Date.now() + S.lead : 0;
     S.phase = 'live';
   },
   pass() {
@@ -274,7 +289,7 @@ const commands = {
     if (Object.keys(S.tried).length >= count()) return reveal('Nobody got it');
     S.mode = 'open';
     S.round++;
-    startClock(S.settings.passTime);
+    openQuestion(S.settings.passTime);
   },
   reveal() {
     if (S.mode === 'open' && Object.keys(S.picks).length && ['live', 'locked', 'paused', 'timeup'].includes(S.phase)) return judgeOpen();
@@ -307,7 +322,7 @@ const commands = {
   },
   settings({ settings, names }) {
     const limits = { teams: [2, 8], direct: [0, 1000], pass: [0, 1000], negative: [0, 1000], time: [5, 600], passTime: [5, 600],
-      buzzPoints: [0, 1000], buzzMinus: [0, 1000], buzzTime: [5, 600], buzzAnswerTime: [3, 600] };
+      buzzPoints: [0, 1000], buzzMinus: [0, 1000], buzzTime: [5, 600], buzzAnswerTime: [3, 600], countdown: [0, 10] };
     for (const [key, value] of Object.entries(settings || {})) {
       if (key in limits) {
         const [min, max] = limits[key];
@@ -349,7 +364,7 @@ function view(client) {
   const revealed = S.phase === 'revealed';
   const base = {
     role: client.role, version: VERSION, now: Date.now(), phase: S.phase, mode: S.mode, turn: S.turn, round: S.round,
-    deadline: S.deadline, remaining: S.remaining, message: S.message, winner: S.winner,
+    deadline: S.deadline, opensAt: S.opensAt, remaining: S.remaining, message: S.message, winner: S.winner,
     teams: count(), names: S.names.slice(0, count()), scores: S.scores.slice(0, count()),
     number: S.qIndex + 1, total: S.questions.length,
     pending: S.pending || null, winners: S.winners,
@@ -518,6 +533,7 @@ const server = http.createServer((req, res) => {
     req.on('close', () => { clients.delete(client); broadcast(); });
     return broadcast();
   }
+  if (url.pathname === '/api/time') return reply(res, 200, { now: Date.now() });
   if (url.pathname === '/api/teams') {
     return reply(res, 200, { names: S.names.slice(0, count()), joined: Object.keys(S.tokens).map(Number) });
   }
