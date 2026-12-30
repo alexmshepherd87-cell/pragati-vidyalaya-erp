@@ -10,6 +10,8 @@
   .option { font-size: clamp(1.1rem, 3vw, 2rem); min-height: 4.2em; }
   .status { text-align: center; font-size: clamp(1.2rem, 3vw, 2rem); color: #ffd257; }
   #timer { font-size: 2rem; }
+  header { border-bottom: 2px solid #c9a227; margin: 8px 8px 0; border-radius: 14px 14px 0 0; }
+  .crest { width: 2.4em; }
   #buzz { align-self: center; width: min(60vw, 320px); aspect-ratio: 1; border-radius: 50%; background: #d62b3f; border: 10px solid #ff9aa6; font-size: 3rem; font-weight: 800; touch-action: manipulation; }
   #buzz:disabled { background: #5b3540; border-color: #6d4b55; }
   #keyTest { text-align: center; opacity: .6; }
@@ -17,7 +19,7 @@
 </style>
 <link rel="manifest" href="/team.webmanifest"><link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/icon-192.png"><meta name="mobile-web-app-capable" content="yes">
 </head>
-<body>
+<body class="stage">
 <div id="offline" class="offline hidden">Connection lost, retrying…</div>
 <div id="join" class="center">
   <div class="big">Choose your team</div>
@@ -25,7 +27,7 @@
   <div id="error"></div>
 </div>
 <div id="play" class="hidden">
-  <header><b id="name"></b><span id="timer" class="timer"></span><span id="score"></span></header>
+  <header><img src="/logo.png" alt="" class="crest"><b id="name"></b><span id="timer" class="timer"></span><span id="score"></span></header>
   <main>
     <div id="status" class="status"></div>
     <div id="question" class="question"></div>

@@ -10,6 +10,13 @@
   main { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 2.5vh; }
   .question { font-size: 3.6vw; text-align: center; }
   .option { font-size: 2.6vw; }
+  header { border-bottom: 2px solid #c9a227; padding-bottom: 1vh; }
+  header > span { min-width: 16vw; }
+  #timer { text-align: right; }
+  .title { display: flex; align-items: center; gap: 1.2vw; text-align: center; }
+  .title img { width: 5vw; }
+  .title b { display: block; letter-spacing: .25em; color: #ffd257; font-size: 1.9vw; }
+  #soundHint { position: fixed; top: 1.2vh; left: 50%; transform: translateX(-50%); background: #c98a00; border-radius: 2em; padding: .2em 1em; font-size: 1.4vw; z-index: 6; }
   .status { text-align: center; font-size: 3vw; color: #ffd257; }
   footer { display: flex; gap: .8vw; }
   .card span { display: block; overflow-wrap: anywhere; }
@@ -31,9 +38,9 @@
 </style>
 <link rel="manifest" href="/tv.webmanifest"><link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/icon-192.png"><meta name="mobile-web-app-capable" content="yes">
 </head>
-<body>
+<body class="stage">
 <div id="offline" class="offline hidden">Connection lost, retrying…</div>
-<header><span id="number"></span><span id="turn"></span><span id="timer" class="timer"></span></header>
+<header><span id="number"></span><div class="title"><img src="/logo.png" alt=""><div><b>PRAGATI VIDYALAYA</b><span id="turn"></span></div></div><span id="timer" class="timer"></span></header>
 <main>
   <div id="status" class="status"></div>
   <div id="question" class="question"></div>
@@ -42,25 +49,23 @@
 <footer id="scores"></footer>
 <div id="party"></div>
 <button id="full" title="Full screen">⛶</button>
+<div id="soundHint">🔊 Tap the screen once for sound</div>
+<script src="/sound.js"></script>
 <script src="/common.js"></script>
 <script>
-// Browsers allow sound only after one press on the TV (the full screen button will do).
-let audio = null;
-const unlock = () => { audio ||= new AudioContext(); audio.resume(); };
+const unlock = async () => { await Sounds.unlock(); $('soundHint').classList.toggle('hidden', Sounds.ready()); };
 addEventListener('pointerdown', unlock);
 addEventListener('keydown', unlock);
 
-function fanfare() {
-  if (audio?.state !== 'running') return;
-  [523, 659, 784, 1047].forEach((pitch, i) => {
-    const tone = audio.createOscillator(), volume = audio.createGain(), start = audio.currentTime + i * .15;
-    tone.frequency.value = pitch;
-    volume.gain.setValueAtTime(.25, start);
-    volume.gain.exponentialRampToValueAtTime(.001, start + (i === 3 ? .9 : .3));
-    tone.connect(volume).connect(audio.destination);
-    tone.start(start);
-    tone.stop(start + 1);
-  });
+let groaned = null;
+// Heartbeat while an answer blinks; crowd cheer or groan at the reveal.
+function soundtrack(s) {
+  Sounds.heartbeat(s.phase === 'locked');
+  const allMissed = s.phase === 'revealed' && s.winner === null && s.mode === 'open' && Object.keys(s.picks).length > 0;
+  if ((s.wrong !== null || allMissed) && groaned !== `${s.number}-${s.round}`) {
+    groaned = `${s.number}-${s.round}`;
+    Sounds.play('aww');
+  }
 }
 
 let celebrated = null;
@@ -77,7 +82,7 @@ function celebrate(s) {
       `animation-duration:${2.5 + Math.random() * 2.5}s;animation-delay:${Math.random() * 1.5}s`;
     return bit;
   }));
-  fanfare();
+  Sounds.play('cheer');
 }
 
 function render(s) {
@@ -92,6 +97,7 @@ function render(s) {
   drawOptions($('options'), s);
   if (s.wrong !== null) $('options').children[s.wrong]?.classList.add('missed');
   celebrate(s);
+  soundtrack(s);
   $('scores').replaceChildren(...s.names.map((name, i) => {
     const card = el('div', 'card');
     if (running && s.mode !== 'open' && s.turn === i) card.classList.add('turn');

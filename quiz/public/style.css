@@ -23,6 +23,16 @@ button.option:disabled { opacity: .55; }
 .timer { font-variant-numeric: tabular-nums; font-weight: 800; color: #ffd257; }
 .timer.low { color: #ff6b7a; }
 #full { position: fixed; right: 0; bottom: 0; opacity: .3; z-index: 5; background: transparent; padding: .1em .3em; font-size: 1rem; }
+/* quiz show frame and faded school logo */
+.stage { background: radial-gradient(ellipse at 50% 30%, #1d2d63 0%, #0e1730 60%, #070c1c 100%) fixed; }
+.stage::before { content: ''; position: fixed; inset: 0; background: url(/logo.png) center / min(52vmin, 80vw) no-repeat; opacity: .09; pointer-events: none; z-index: 3; }
+.stage::after { content: ''; position: fixed; inset: 6px; border: 4px double #c9a227; border-radius: 16px; box-shadow: inset 0 0 30px rgba(201,162,39,.18); pointer-events: none; z-index: 3; }
+.stage .option { border-color: #8d7a3a; border-radius: 999px; padding-left: 1.6em; box-shadow: inset 0 2px 12px rgba(255,255,255,.07), 0 4px 14px rgba(0,0,0,.35); }
+.stage .option.locked { border-color: #fff; }
+.stage .option.correct { border-color: #7ef0ad; }
+.stage .option.wrong { border-color: #ff9aa6; }
+.stage .question:not(:empty) { border: 2px solid #c9a227; border-radius: 18px; padding: .6em 1em; background: rgba(23,34,74,.75); }
+.stage .card { border-color: #5a5230; }
 .offline { position: fixed; top: 0; left: 0; right: 0; background: #9d2b3a; text-align: center; padding: .3em; z-index: 9; }
 .center { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.2em; padding: 1em; text-align: center; }
 .big { font-size: clamp(1.6rem, 5vw, 3rem); font-weight: 700; }

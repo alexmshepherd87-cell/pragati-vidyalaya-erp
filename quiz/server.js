@@ -6,7 +6,7 @@ const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 
-const VERSION = 7; // shown on screen, to tell an old server from a new one
+const VERSION = 8; // shown on screen, to tell an old server from a new one
 const PORT = Number(process.env.PORT) || 3000;
 const PIN = process.env.PIN || String(crypto.randomInt(1000, 10000));
 const DATA = process.env.DATA_DIR || path.join(__dirname, 'data');
@@ -456,7 +456,7 @@ const teamOf = token => {
   return hit && Number(hit[0]) < count() ? Number(hit[0]) : null;
 };
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.mp3': 'audio/mpeg', '.webmanifest': 'application/manifest+json' };
 function reply(res, status, body) {
   res.writeHead(status, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify(body));
