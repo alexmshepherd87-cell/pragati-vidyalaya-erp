@@ -45,7 +45,7 @@
     <button class="alt" data-command="resume">⏵ Resume</button>
     <button data-command="pass">Pass ➜</button>
     <button data-command="openAll">Open to the rest</button>
-    <button data-command="reveal">Show Answer</button>
+    <button data-command="reveal">✨ Reveal answer</button>
   </section>
   <section class="row">
     <button class="alt" data-command="previous">⟵ Previous</button>
@@ -65,6 +65,7 @@
     <label>Pass automatically when time is up <input type="checkbox" data-key="autoPass"></label>
     <label>Other teams can also see the question <input type="checkbox" data-key="othersSee"></label>
     <label>Show team questions on TV <input type="checkbox" data-key="tvSee"></label>
+    <label>Suspense: I reveal each answer <input type="checkbox" data-key="suspense"></label>
     <label>Cross out wrong options <input type="checkbox" data-key="strikeWrong"></label>
     <p><b>Buzzer round</b></p>
     <label>Points: correct <input type="number" data-key="buzzPoints"></label>
@@ -123,8 +124,8 @@ function fillSettings(s) {
 }
 
 function render(s) {
-  const running = ['live', 'paused', 'timeup'].includes(s.phase);
-  const phases = { ready: 'Ready', live: 'Running', paused: 'Paused', timeup: 'Time is up', revealed: 'Answer shown', done: 'Quiz over' };
+  const running = ['live', 'locked', 'paused', 'timeup'].includes(s.phase);
+  const phases = { ready: 'Ready', live: 'Running', locked: 'Answer locked, press Reveal', paused: 'Paused', timeup: 'Time is up', revealed: 'Answer shown', done: 'Quiz over' };
   $('number').textContent = `Question ${s.number} / ${s.total}`;
   $('info').textContent = `${phases[s.phase]}` + (running ? ` — ${s.mode === 'open' ? 'Open to all' : s.turn === -1 ? 'Buzzers open' : s.names[s.turn]}` : '');
   $('question').textContent = s.question.q;
@@ -139,7 +140,7 @@ function render(s) {
 
   const allowed = {
     start: s.phase === 'ready', buzzer: s.phase === 'ready', pause: s.phase === 'live', resume: s.phase === 'paused',
-    pass: running && s.mode === 'team', openAll: running && s.mode === 'team',
+    pass: running && s.phase !== 'locked' && s.mode === 'team', openAll: running && s.phase !== 'locked' && s.mode === 'team',
     reveal: running, next: !running && s.phase !== 'done',
     previous: !running && (s.number > 1 || s.phase === 'done'), undo: s.canUndo,
   };

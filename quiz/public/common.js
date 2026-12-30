@@ -72,6 +72,7 @@ function drawOptions(box, s, onPick) {
     node.append(el('b', '', 'ABCD'[i]), el('span', '', text));
     if (onPick) { node.disabled = !s.canAnswer; node.onclick = () => onPick(i); }
     if (s.myChoice === i) node.classList.add('chosen');
+    if (s.pending?.choice === i) node.classList.add('locked');
     if (s.struck?.includes(i)) { node.classList.add('struck'); if (onPick) node.disabled = true; }
     if (s.question.answer === i && s.role !== 'host') node.classList.add('correct');
     if (s.phase === 'revealed' && s.myChoice === i && s.question.answer !== i) node.classList.add('wrong');

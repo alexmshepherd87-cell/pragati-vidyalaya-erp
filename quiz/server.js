@@ -15,6 +15,7 @@ const DEFAULTS = {
   teams: Number(process.env.TEAMS) || 5, direct: 10, pass: 5, negative: 0, time: 30, passTime: 15,
   autoPass: true, othersSee: false, tvSee: true, strikeWrong: false,
   buzzPoints: 10, buzzMinus: 5, buzzTime: 20, buzzAnswerTime: 10, externalOnly: false,
+  suspense: true,        // the quiz master reveals each tapped answer
 };
 
 function fresh(questions, settings, names) {
@@ -53,11 +54,13 @@ const count = () => S.settings.teams;
 
 // ---- game rules ----
 function startClock(seconds) {
+  S.pending = null;
   S.phase = 'live';
   S.deadline = Date.now() + seconds * 1000;
 }
 
 function reveal(message) {
+  S.pending = null;
   S.phase = 'revealed';
   S.message = message;
 }
@@ -107,21 +110,30 @@ function answer(team, choice) {
   if (S.phase !== 'live' || Date.now() > S.deadline) return false;
   if (S.mode !== 'open' && team !== S.turn) return false;
   if (team in S.tried) return false;
+  if (!S.settings.suspense) { judge(team, choice); return true; }
+  S.pending = { team, choice };
+  S.phase = 'locked';
+  S.message = `${S.names[team]} has locked ${'ABCD'[choice]}`;
+  return true;
+}
+
+function judge(team, choice) {
   const direct = Object.keys(S.tried).length === 0;
+  S.pending = null;
   S.tried[team] = choice;
   if (choice === question().answer) {
     S.winner = team;
     const points = S.mode === 'buzzer' ? S.settings.buzzPoints : direct ? S.settings.direct : S.settings.pass;
     score(team, points);
-    reveal(`${S.names[team]} is correct! +${points}`);
-    return true;
+    return reveal(`${S.names[team]} is correct! +${points}`);
   }
-  if (S.mode === 'buzzer') { buzzerMiss(team, 'is wrong'); return true; }
+  S.wrong = { choice, at: Date.now() };
+  if (S.mode === 'buzzer') return buzzerMiss(team, 'is wrong');
   score(team, -S.settings.negative);
   S.message = `${S.names[team]} is wrong`;
   if (S.mode === 'team') passOn();
   else if (Object.keys(S.tried).length >= count()) reveal('Nobody got it');
-  return true;
+  else if (S.phase === 'locked') startClock(S.settings.passTime);
 }
 
 function timeUp() {
@@ -141,6 +153,7 @@ function prepare(index) {
   S.qIndex = index;
   S.phase = 'ready';
   S.tried = {};
+  S.pending = S.wrong = null;
   S.winner = null;
   S.message = '';
   S.turn = S.startTeam;
@@ -215,6 +228,7 @@ const commands = {
     startClock(S.settings.passTime);
   },
   reveal() {
+    if (S.phase === 'locked') return judge(S.pending.team, S.pending.choice);
     if (['ready', 'live', 'paused', 'timeup'].includes(S.phase)) reveal('');
   },
   next() {
@@ -266,13 +280,15 @@ const LOCKED_WHILE_RUNNING = ['settings', 'load', 'restart', 'previous', 'next']
 
 // ---- what each screen is allowed to see ----
 function view(client) {
-  const running = ['live', 'paused', 'timeup'].includes(S.phase);
+  const running = ['live', 'locked', 'paused', 'timeup'].includes(S.phase);
   const revealed = S.phase === 'revealed';
   const base = {
     role: client.role, now: Date.now(), phase: S.phase, mode: S.mode, turn: S.turn, round: S.round,
     deadline: S.deadline, remaining: S.remaining, message: S.message, winner: S.winner,
     teams: count(), names: S.names.slice(0, count()), scores: S.scores.slice(0, count()),
     number: S.qIndex + 1, total: S.questions.length,
+    pending: S.pending || null,
+    wrong: S.wrong && Date.now() - S.wrong.at < 2500 ? S.wrong.choice : null,
   };
   const q = question();
   const show = { q: q.q, options: q.options };
@@ -294,7 +310,7 @@ function view(client) {
     const buzzing = S.mode === 'buzzer';
     visible = revealed || mine || (running && (buzzing || S.settings.othersSee));
     base.team = client.team;
-    base.myChoice = S.tried[client.team] ?? null;
+    base.myChoice = S.pending?.team === client.team ? S.pending.choice : S.tried[client.team] ?? null;
     base.canAnswer = S.phase === 'live' && mine && !(client.team in S.tried);
     base.canBuzz = buzzing && S.phase === 'live' && S.turn === -1 && !(client.team in S.tried);
     base.externalOnly = S.settings.externalOnly;
@@ -389,7 +405,7 @@ function api(route, body, req, res) {
     if (!Object.hasOwn(commands, body.command || '')) {
       return body.command ? reply(res, 400, { error: 'Unknown command' }) : reply(res, 200, { ok: true });
     }
-    if (LOCKED_WHILE_RUNNING.includes(body.command) && ['live', 'paused', 'timeup'].includes(S.phase)) {
+    if (LOCKED_WHILE_RUNNING.includes(body.command) && ['live', 'locked', 'paused', 'timeup'].includes(S.phase)) {
       return reply(res, 409, { error: 'Not while a question is running. Press Show Answer first.' });
     }
     try { commands[body.command](body); } catch (e) { return reply(res, 400, { error: e.message }); }

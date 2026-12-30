@@ -15,6 +15,12 @@
   .card { flex: 1; background: #17224a; border: 3px solid transparent; border-radius: 1vw; padding: 1vh .5vw; text-align: center; }
   .card b { display: block; font-size: 3.2vw; }
   .card.turn { border-color: #ffd257; background: #3a3510; }
+  #party { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 4; }
+  #party i { position: absolute; top: -3vh; width: 1vw; height: 1.8vw; animation: fall linear forwards; }
+  @keyframes fall { to { transform: translateY(110vh) rotate(900deg); } }
+  body.won .status { font-size: 5vw; font-weight: 800; color: #7ef0ad; animation: pop .5s 6 alternate; }
+  body.won .option.correct { animation: pop .5s 8 alternate; }
+  @keyframes pop { to { transform: scale(1.06); } }
   .card.winner { border-color: #7ef0ad; background: #1c8c4e; }
 </style>
 <link rel="manifest" href="/tv.webmanifest"><link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/icon-192.png"><meta name="mobile-web-app-capable" content="yes">
@@ -28,11 +34,48 @@
   <div id="options" class="options"></div>
 </main>
 <footer id="scores"></footer>
+<div id="party"></div>
 <button id="full" title="Full screen">⛶</button>
 <script src="/common.js"></script>
 <script>
+// Browsers allow sound only after one press on the TV (the full screen button will do).
+let audio = null;
+const unlock = () => { audio ||= new AudioContext(); audio.resume(); };
+addEventListener('pointerdown', unlock);
+addEventListener('keydown', unlock);
+
+function fanfare() {
+  if (audio?.state !== 'running') return;
+  [523, 659, 784, 1047].forEach((pitch, i) => {
+    const tone = audio.createOscillator(), volume = audio.createGain(), start = audio.currentTime + i * .15;
+    tone.frequency.value = pitch;
+    volume.gain.setValueAtTime(.25, start);
+    volume.gain.exponentialRampToValueAtTime(.001, start + (i === 3 ? .9 : .3));
+    tone.connect(volume).connect(audio.destination);
+    tone.start(start);
+    tone.stop(start + 1);
+  });
+}
+
+let celebrated = null;
+function celebrate(s) {
+  const won = s.phase === 'revealed' && s.winner !== null;
+  document.body.classList.toggle('won', won);
+  if (!won) { celebrated = null; $('party').replaceChildren(); return; }
+  if (celebrated === s.number) return;
+  celebrated = s.number;
+  const colours = ['#ffd257', '#7ef0ad', '#ff6b7a', '#6ba8ff', '#ffffff'];
+  $('party').replaceChildren(...Array.from({ length: 120 }, (_, i) => {
+    const bit = el('i');
+    bit.style.cssText = `left:${Math.random() * 100}%;background:${colours[i % 5]};` +
+      `animation-duration:${2.5 + Math.random() * 2.5}s;animation-delay:${Math.random() * 1.5}s`;
+    return bit;
+  }));
+  fanfare();
+}
+
 function render(s) {
-  const running = ['live', 'paused', 'timeup'].includes(s.phase);
+  const running = ['live', 'locked', 'paused', 'timeup'].includes(s.phase);
   $('number').textContent = `Question ${s.number} / ${s.total}`;
   $('turn').textContent = !running ? '' : s.mode === 'open' ? 'Open to all teams' : s.turn === -1 ? '🔔 Buzzer round' : `${s.names[s.turn]}'s turn`;
   $('status').textContent =
@@ -41,6 +84,8 @@ function render(s) {
     s.phase === 'paused' ? 'Paused' : s.message;
   $('question').textContent = s.question ? s.question.q : '';
   drawOptions($('options'), s);
+  if (s.wrong !== null) $('options').children[s.wrong]?.classList.add('missed');
+  celebrate(s);
   $('scores').replaceChildren(...s.names.map((name, i) => {
     const card = el('div', 'card');
     if (running && s.mode !== 'open' && s.turn === i) card.classList.add('turn');
