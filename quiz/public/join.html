@@ -43,7 +43,7 @@ function draw() {
   $('cards').replaceChildren(
     ...names.map((name, i) => card(name, `${base}/team?team=${i + 1}`)),
     card('TV', `${base}/tv`),
-    card('Quiz master (PIN needed)', `${base}/host`));
+    card('Quiz master (PIN needed)', `${base}/master`));
 }
 
 async function load() {

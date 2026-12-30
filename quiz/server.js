@@ -500,7 +500,7 @@ const server = http.createServer((req, res) => {
     return reply(res, 200, { names: S.names.slice(0, count()), joined: Object.keys(S.tokens).map(Number) });
   }
   if (url.pathname === '/api/addresses') return reply(res, 200, { addresses: addresses() });
-  const pages = { '/join': 'join.html', '/': 'index.html', '/host': 'host.html', '/team': 'team.html', '/tv': 'tv.html' };
+  const pages = { '/master': 'host.html', '/join': 'join.html', '/': 'index.html', '/host': 'host.html', '/team': 'team.html', '/tv': 'tv.html' };
   // Tablet keyboards like to type "/Team" or "/team/".
   const route = url.pathname.toLowerCase().replace(/\/+$/, '') || '/';
   const file = path.join(PUBLIC, path.basename(pages[route] || route));
@@ -525,7 +525,8 @@ server.listen(PORT, () => {
     console.log(`  ${type}`);
     console.log(`    Tablets : ${url}/team`);
     console.log(`    TV      : ${url}/tv`);
-    console.log(`    Master  : ${url}/host\n`);
+    console.log(`    Master  : ${url}/master`);
+    console.log(`    Laptop  : ${url}/host\n`);
   }
   console.log(`  QR codes to join: http://localhost:${PORT}/join`);
   console.log(`  Quiz master PIN: ${PIN}\n`);
