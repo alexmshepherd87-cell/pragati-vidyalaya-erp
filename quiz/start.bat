@@ -1,5 +1,6 @@
 @echo off
+rem Quiz server
 cd /d "%~dp0"
-start "" /b cmd /c "timeout /t 2 >nul & start http://localhost:3000/host"
+set OPEN_BROWSER=1
 node server.js
 pause

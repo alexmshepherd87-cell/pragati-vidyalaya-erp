@@ -551,5 +551,8 @@ server.listen(PORT, () => {
     console.log(`    Laptop  : ${url}/host\n`);
   }
   console.log(`  QR codes to join: http://localhost:${PORT}/join`);
+  console.log(`  Quiz server version ${VERSION}`);
+  // Opened from here so that the browser never shows an old server by mistake.
+  if (process.env.OPEN_BROWSER && process.platform === 'win32') exec(`start http://localhost:${PORT}/host`);
   console.log(`  Quiz master PIN: ${PIN}\n`);
 });

@@ -63,6 +63,12 @@ if (fullButton) {
   document.addEventListener('fullscreenchange', () => fullButton.classList.toggle('hidden', Boolean(document.fullscreenElement)));
 }
 
+// Tablets and TV go full screen on the first tap (browsers do not allow it without one).
+addEventListener('click', () => {
+  if (!fullButton && !document.body.classList.contains('master')) return;
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen?.()?.catch(() => {});
+}, true);
+
 // Draws the four options. onPick is given only on a tablet.
 function drawOptions(box, s, onPick) {
   box.replaceChildren();

@@ -58,6 +58,8 @@ Tailscale-ന് ഇൻ്റർനെറ്റ് വേണം. ഇൻ്റർ
 
 ## History quiz ചോദ്യങ്ങൾ
 
+`history-quiz.bat` double click ചെയ്താൽ 8 ടീമും Round 1 ചോദ്യങ്ങളുമായി നേരിട്ട് തുടങ്ങും. അല്ലെങ്കിൽ:
+
 ലാപ്ടോപ്പിലെ `/host`-ൽ **Load questions** എന്നിടത്ത് **History Round 1** അല്ലെങ്കിൽ **History Round 7** അമർത്തുക. Settings-ൽ ടീം എണ്ണം 8 ആക്കുക. പോയിൻറ് മാറില്ല.
 
 ## Suspense & celebration

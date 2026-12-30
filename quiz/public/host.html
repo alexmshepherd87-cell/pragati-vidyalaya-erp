@@ -100,6 +100,7 @@
     <textarea id="text" placeholder="National animal of India?&#10;Lion&#10;*Tiger&#10;Elephant&#10;Horse"></textarea>
     <button id="load">Load (replaces the old questions)</button>
   </details>
+  <p class="admin" id="version" style="opacity:.6"></p>
   <details class="admin">
     <summary>New competition</summary>
     <p style="margin:.6em 0">All points go back to zero.</p>
@@ -152,6 +153,7 @@ function render(s) {
   $('info').textContent = `${phases[s.phase]}` + (running ? ` — ${s.mode === 'open' ? 'Open to all' : s.turn === -1 ? 'Buzzers open' : s.names[s.turn]}` : '');
   $('question').textContent = s.question.q;
   $('message').textContent = s.message;
+  $('version').textContent = `Version ${s.version}`;
   drawOptions($('options'), s);
   $('options').children[s.question.answer]?.classList.add('answer', 'correct');
 
