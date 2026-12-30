@@ -22,8 +22,8 @@ const DEFAULTS = {
 function fresh(questions, settings, names) {
   return {
     settings: { ...DEFAULTS, ...settings },
-    names: names || [1, 2, 3, 4, 5, 6, 7].map(n => 'Team ' + n),
-    scores: [0, 0, 0, 0, 0, 0, 0],
+    names: names || [1, 2, 3, 4, 5, 6, 7, 8].map(n => 'Team ' + n),
+    scores: [0, 0, 0, 0, 0, 0, 0, 0],
     questions,
     qIndex: 0,
     phase: 'ready',        // ready | live | paused | timeup | revealed | done
@@ -48,6 +48,7 @@ try { S = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); } catch { S = fresh(s
 S.settings = { ...DEFAULTS, ...S.settings }; // settings added by newer versions
 S.picks ||= {};
 S.winners ||= [];
+while (S.scores.length < 8) { S.scores.push(0); S.names.push('Team ' + S.scores.length); } // saved by a 7-team version
 
 function save() {
   fs.mkdirSync(DATA, { recursive: true });
@@ -293,7 +294,7 @@ const commands = {
     if (inTeams(team) && Number.isFinite(points)) score(team, points, null);
   },
   settings({ settings, names }) {
-    const limits = { teams: [2, 7], direct: [0, 1000], pass: [0, 1000], negative: [0, 1000], time: [5, 600], passTime: [5, 600],
+    const limits = { teams: [2, 8], direct: [0, 1000], pass: [0, 1000], negative: [0, 1000], time: [5, 600], passTime: [5, 600],
       buzzPoints: [0, 1000], buzzMinus: [0, 1000], buzzTime: [5, 600], buzzAnswerTime: [3, 600] };
     for (const [key, value] of Object.entries(settings || {})) {
       if (key in limits) {
@@ -301,7 +302,7 @@ const commands = {
         if (Number.isFinite(value)) S.settings[key] = Math.min(max, Math.max(min, Math.round(value)));
       } else if (key in DEFAULTS) S.settings[key] = Boolean(value);
     }
-    if (Array.isArray(names)) names.slice(0, 7).forEach((n, i) => { if (String(n).trim()) S.names[i] = String(n).trim().slice(0, 30); });
+    if (Array.isArray(names)) names.slice(0, 8).forEach((n, i) => { if (String(n).trim()) S.names[i] = String(n).trim().slice(0, 30); });
     if (S.startTeam >= count()) S.startTeam = 0;
     if (S.turn >= count()) prepare(S.qIndex);
   },

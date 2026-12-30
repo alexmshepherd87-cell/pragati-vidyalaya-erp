@@ -17,7 +17,11 @@
   input[type=number] { width: 6em; }
   textarea { width: 100%; min-height: 12em; margin: .6em 0; }
   /* /master is the quiz master's tablet: only what is needed while asking questions. */
-  #scoreLine { display: none; }
+  #scoreLine, #chooser { display: none; }
+  body.master #chooser.on { display: block; }
+  #teamButtons { display: grid; grid-template-columns: repeat(4, 1fr); gap: .6em; margin-top: .6em; }
+  #teamButtons button { font-size: 1.2rem; padding: .8em .3em; border: 3px solid transparent; }
+  #teamButtons button.picked { background: #c98a00; border-color: #fff; }
   body.master .admin, body.master [data-command]:disabled { display: none; }
   body.master button[data-command] { font-size: 1.4rem; padding: .8em 1.2em; flex: 1; }
   body.master section.row:not(:has(button:enabled)) { display: none; }
@@ -40,11 +44,12 @@
     <div id="options" class="options"></div>
     <p id="message" style="margin-top:.6em;color:#ffd257"></p>
   </section>
+  <section id="chooser"><b>Who answers?</b><div id="teamButtons"></div></section>
   <section class="row">
     <label class="admin">Starting team <select id="startTeam"></select></label>
     <button class="go" data-command="start" data-mode="team">▶ Team question</button>
     <button class="go" data-command="start" data-mode="open">▶ Open to All</button>
-    <button class="go" data-command="buzzer">🔔 Buzzer question</button>
+    <button class="go admin" data-command="buzzer">🔔 Buzzer question</button>
   </section>
   <section class="row">
     <button class="alt" data-command="pause">⏸ Pause</button>
@@ -63,7 +68,7 @@
   <section class="admin"><table id="teamTable"></table><p id="tvState" style="margin-top:.5em"></p></section>
   <details id="settings" class="admin">
     <summary>Settings</summary>
-    <label>Number of teams <input type="number" data-key="teams" min="2" max="7"></label>
+    <label>Number of teams <input type="number" data-key="teams" min="2" max="8"></label>
     <label>Points: direct answer <input type="number" data-key="direct"></label>
     <label>Points: passed answer <input type="number" data-key="pass"></label>
     <label>Minus for a wrong answer <input type="number" data-key="negative"></label>
@@ -149,6 +154,14 @@ function render(s) {
   select.replaceChildren(...s.names.map((n, i) => new Option(n, i)));
   select.value = s.startTeam;
   select.disabled = s.phase !== 'ready';
+  $('chooser').classList.toggle('on', s.phase === 'ready');
+  $('teamButtons').replaceChildren(...s.names.map((name, i) => {
+    const b = el('button', i === s.startTeam ? 'picked' : 'alt', name);
+    b.onclick = () => send('startTeam', { team: i });
+    return b;
+  }));
+  document.querySelector('[data-mode=team]').textContent = document.body.classList.contains('master')
+    ? `▶ Ask ${s.names[s.startTeam]}` : '▶ Team question';
 
   const allowed = {
     start: s.phase === 'ready', buzzer: s.phase === 'ready', pause: s.phase === 'live', resume: s.phase === 'paused',
