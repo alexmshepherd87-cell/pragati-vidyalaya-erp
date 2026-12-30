@@ -1,10 +1,12 @@
 // Quiz server: no dependencies. Run: node server.js
 const http = require('http');
+const { exec } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 
+const VERSION = 6; // shown on screen, to tell an old server from a new one
 const PORT = Number(process.env.PORT) || 3000;
 const PIN = process.env.PIN || String(crypto.randomInt(1000, 10000));
 const DATA = process.env.DATA_DIR || path.join(__dirname, 'data');
@@ -44,7 +46,11 @@ function fresh(questions, settings, names) {
 
 const sample = () => JSON.parse(fs.readFileSync(path.join(__dirname, 'questions.json'), 'utf8'));
 let S;
-try { S = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); } catch { S = fresh(sample()); }
+// history-quiz.bat starts with another question file.
+const firstQuestions = () => process.env.QUESTIONS
+  ? parseQuestions(fs.readFileSync(path.resolve(__dirname, process.env.QUESTIONS), 'utf8'))
+  : sample();
+try { S = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); } catch { S = fresh(firstQuestions()); }
 S.settings = { ...DEFAULTS, ...S.settings }; // settings added by newer versions
 S.picks ||= {};
 S.winners ||= [];
@@ -342,7 +348,7 @@ function view(client) {
   const running = ['live', 'locked', 'paused', 'timeup'].includes(S.phase);
   const revealed = S.phase === 'revealed';
   const base = {
-    role: client.role, now: Date.now(), phase: S.phase, mode: S.mode, turn: S.turn, round: S.round,
+    role: client.role, version: VERSION, now: Date.now(), phase: S.phase, mode: S.mode, turn: S.turn, round: S.round,
     deadline: S.deadline, remaining: S.remaining, message: S.message, winner: S.winner,
     teams: count(), names: S.names.slice(0, count()), scores: S.scores.slice(0, count()),
     number: S.qIndex + 1, total: S.questions.length,
@@ -532,7 +538,7 @@ const server = http.createServer((req, res) => {
 });
 
 server.on('error', e => {
-  console.error(e.code === 'EADDRINUSE' ? `\n  Port ${PORT} is busy. Is the quiz server already running?\n` : e.message);
+  console.error(e.code === 'EADDRINUSE' ? `\n  STOP: an OLD quiz server is still running, so this new one did not start.\n  Close the other black window (or restart the laptop), then try again.\n` : e.message);
   process.exit(1);
 });
 server.listen(PORT, () => {
