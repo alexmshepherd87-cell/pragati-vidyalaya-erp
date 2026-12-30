@@ -40,7 +40,7 @@
 </head>
 <body class="stage">
 <div id="offline" class="offline hidden">Connection lost, retrying…</div>
-<header><span id="number"></span><div class="title"><img src="/logo.png" alt=""><div><b>PRAGATI VIDYALAYA</b><span id="turn"></span></div></div><span id="timer" class="timer"></span></header>
+<header><span></span><div class="title"><img src="/logo.png" alt=""><div><b>PRAGATI VIDYALAYA</b><span id="turn"></span></div></div><span id="timer" class="timer"></span></header>
 <main>
   <div id="status" class="status"></div>
   <div id="question" class="question"></div>
@@ -87,7 +87,6 @@ function celebrate(s) {
 
 function render(s) {
   const running = ['live', 'locked', 'paused', 'timeup'].includes(s.phase);
-  $('number').textContent = `Question ${s.number} / ${s.total}`;
   $('turn').textContent = !running ? '' : s.mode === 'open' ? 'Open to all teams' : s.turn === -1 ? '🔔 Buzzer round' : `${s.names[s.turn]}'s turn`;
   $('status').textContent = s.countdown ? 'Get ready…' :
     s.phase === 'ready' ? 'Get ready…' :
