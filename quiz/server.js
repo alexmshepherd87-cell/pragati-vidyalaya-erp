@@ -6,7 +6,7 @@ const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 
-const VERSION = 10; // shown on screen, to tell an old server from a new one
+const VERSION = 11; // shown on screen, to tell an old server from a new one
 const PORT = Number(process.env.PORT) || 3000;
 const PIN = process.env.PIN || String(crypto.randomInt(1000, 10000));
 const DATA = process.env.DATA_DIR || path.join(__dirname, 'data');
