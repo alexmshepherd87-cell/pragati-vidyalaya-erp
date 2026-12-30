@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quiz - Join</title><link rel="stylesheet" href="/style.css">
+<style>
+  body { background: #fff; color: #111; padding: 1em; text-align: center; }
+  .top { display: flex; gap: .8em; justify-content: center; align-items: center; flex-wrap: wrap; margin-bottom: 1em; }
+  #cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 1em; }
+  .card { border: 2px solid #ccd; border-radius: 12px; padding: .8em; break-inside: avoid; }
+  .card svg { width: 100%; height: auto; }
+  .card small { word-break: break-all; }
+  @media print { .top { display: none; } #cards { grid-template-columns: 1fr 1fr 1fr; } }
+</style>
+</head>
+<body>
+<div class="top">
+  <b>Scan to join</b>
+  <label>Address <select id="address"></select></label>
+  <button id="print">Print</button>
+</div>
+<p id="none"></p>
+<div id="cards"></div>
+<script src="/qrcode.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let names = [];
+
+function card(title, url) {
+  const node = document.createElement('div');
+  node.className = 'card';
+  const qr = qrcode(0, 'M');
+  qr.addData(url);
+  qr.make();
+  node.innerHTML = '<h2></h2>' + qr.createSvgTag({ cellSize: 6, margin: 24, scalable: true }) + '<small></small>';
+  node.querySelector('h2').textContent = title;
+  node.querySelector('small').textContent = url;
+  return node;
+}
+
+function draw() {
+  const base = $('address').value;
+  $('cards').replaceChildren(
+    ...names.map((name, i) => card(name, `${base}/team?team=${i + 1}`)),
+    card('TV', `${base}/tv`));
+}
+
+async function load() {
+  const [a, t] = await Promise.all(['/api/addresses', '/api/teams'].map(async u => (await fetch(u)).json()));
+  names = t.names;
+  if (!a.addresses.length) { $('none').textContent = 'Connect the laptop to WiFi or Tailscale, then reload this page.'; return; }
+  $('address').replaceChildren(...a.addresses.map(x => new Option(`${x.type}: ${x.url}`, x.url)));
+  draw();
+}
+$('address').onchange = draw;
+$('print').onclick = () => print();
+load();
+</script>
+</body>
+</html>

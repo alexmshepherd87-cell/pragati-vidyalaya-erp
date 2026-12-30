@@ -305,6 +305,29 @@ function view(client) {
   };
 }
 
+// ---- addresses and PIN ----
+// Tailscale always uses 100.64.0.0 - 100.127.255.255.
+const isTailscale = ip => { const [a, b] = ip.split('.').map(Number); return a === 100 && b >= 64 && b <= 127; };
+function addresses() {
+  return Object.values(os.networkInterfaces()).flat()
+    .filter(n => n.family === 'IPv4' && !n.internal && !n.address.startsWith('169.254.'))
+    .map(n => ({ type: isTailscale(n.address) ? 'Tailscale' : 'WiFi', url: `http://${n.address}:${PORT}` }))
+    .sort((a, b) => b.type.localeCompare(a.type));
+}
+
+// Five wrong PINs from one device block it for a minute, so the PIN cannot be guessed.
+const guesses = new Map();
+const locked = req => (guesses.get(req.socket.remoteAddress)?.until || 0) > Date.now();
+function pinOk(req, pin) {
+  if (locked(req)) return false;
+  const ip = req.socket.remoteAddress;
+  if (pin === PIN) { guesses.delete(ip); return true; }
+  const entry = guesses.get(ip) || { fails: 0, until: 0 };
+  if (++entry.fails >= 5) { entry.fails = 0; entry.until = Date.now() + 60000; }
+  guesses.set(ip, entry);
+  return false;
+}
+
 // ---- transport: server-sent events + POST ----
 const clients = new Set();
 const send = c => c.res.write(`data: ${JSON.stringify(view(c))}\n\n`);
@@ -336,7 +359,7 @@ function reply(res, status, body) {
   res.end(JSON.stringify(body));
 }
 
-function api(route, body, res) {
+function api(route, body, req, res) {
   if (route === '/api/join') {
     const team = body.team;
     if (!inTeams(team)) return reply(res, 400, { error: 'No such team' });
@@ -362,7 +385,7 @@ function api(route, body, res) {
     return changed();
   }
   if (route === '/api/host') {
-    if (body.pin !== PIN) return reply(res, 403, { error: 'Wrong PIN' });
+    if (!pinOk(req, body.pin)) return reply(res, 403, { error: locked(req) ? 'Too many wrong PINs. Wait 1 minute.' : 'Wrong PIN' });
     if (!Object.hasOwn(commands, body.command || '')) {
       return body.command ? reply(res, 400, { error: 'Unknown command' }) : reply(res, 200, { ok: true });
     }
@@ -386,7 +409,7 @@ const server = http.createServer((req, res) => {
       let body;
       try { body = JSON.parse(raw); } catch { body = null; }
       if (!body || typeof body !== 'object') return reply(res, 400, { error: 'Bad request' });
-      api(url.pathname, body, res);
+      api(url.pathname, body, req, res);
     });
     return;
   }
@@ -394,7 +417,7 @@ const server = http.createServer((req, res) => {
     const role = url.searchParams.get('role');
     let client;
     if (role === 'tv') client = { role, res };
-    else if (role === 'host' && url.searchParams.get('pin') === PIN) client = { role, res };
+    else if (role === 'host' && pinOk(req, url.searchParams.get('pin'))) client = { role, res };
     else if (role === 'team' && teamOf(url.searchParams.get('token')) !== null) {
       client = { role, res, team: teamOf(url.searchParams.get('token')), token: url.searchParams.get('token') };
     } else {
@@ -410,7 +433,8 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/api/teams') {
     return reply(res, 200, { names: S.names.slice(0, count()), joined: Object.keys(S.tokens).map(Number) });
   }
-  const pages = { '/': 'index.html', '/host': 'host.html', '/team': 'team.html', '/tv': 'tv.html' };
+  if (url.pathname === '/api/addresses') return reply(res, 200, { addresses: addresses() });
+  const pages = { '/join': 'join.html', '/': 'index.html', '/host': 'host.html', '/team': 'team.html', '/tv': 'tv.html' };
   const file = path.join(PUBLIC, path.basename(pages[url.pathname] || url.pathname));
   fs.readFile(file, (err, data) => {
     if (err) return reply(res, 404, { error: 'Not found' });
@@ -424,13 +448,13 @@ server.on('error', e => {
   process.exit(1);
 });
 server.listen(PORT, () => {
-  const ips = Object.values(os.networkInterfaces()).flat()
-    .filter(n => n.family === 'IPv4' && !n.internal).map(n => n.address);
-  console.log('\n  Quiz server started\n');
-  for (const ip of ips.length ? ips : ['localhost']) {
-    console.log(`  Tablets : http://${ip}:${PORT}/team`);
-    console.log(`  TV      : http://${ip}:${PORT}/tv`);
-    console.log(`  Master  : http://${ip}:${PORT}/host\n`);
+  const list = addresses();
+  for (const { type, url } of list.length ? list : [{ type: 'This computer only', url: `http://localhost:${PORT}` }]) {
+    console.log(`  ${type}`);
+    console.log(`    Tablets : ${url}/team`);
+    console.log(`    TV      : ${url}/tv`);
+    console.log(`    Master  : ${url}/host\n`);
   }
+  console.log(`  QR codes to join: http://localhost:${PORT}/join`);
   console.log(`  Quiz master PIN: ${PIN}\n`);
 });
